@@ -71,7 +71,8 @@ nav button:hover{border-color:currentColor}
 @keyframes drop{from{opacity:0;transform:translateY(-14px) scale(.96)}}
 .dlg .go{transition:transform .15s,background-color .2s}
 .dlg .go:active{transform:scale(.97)}
-.dlg .go.nope{animation:nope .55s cubic-bezier(.36,.07,.19,.97);background:light-dark(#c4383c,#f0555a)}
+.dlg input.bad{border-color:light-dark(#c4383c,#f0555a);box-shadow:0 0 0 1px light-dark(#c4383c,#f0555a)}
+.dlg input.nope{animation:nope .55s cubic-bezier(.36,.07,.19,.97)}
 @keyframes nope{10%,90%{transform:translateX(-2px)}20%,80%{transform:translateX(5px)}30%,50%,70%{transform:translateX(-10px) rotate(-1deg)}40%,60%{transform:translateX(10px) rotate(1deg)}}
 .dlg .go.yes,.dlg .go.yes:disabled{background:#000;color:#fff;opacity:1}
 .dlg .ghost{font:inherit;color:var(--ink);background:none;border:1px solid var(--line);border-radius:999px;padding:10px 20px;width:100%;cursor:pointer;transition:border-color .2s}
@@ -81,7 +82,7 @@ nav button:hover{border-color:currentColor}
 .dlg .who{color:var(--ink)}
 .fill{position:fixed;background:#000;border-radius:999px;pointer-events:none;opacity:0;z-index:5}
 .fill.on{opacity:1;transition:left .6s cubic-bezier(.7,0,.2,1),top .6s cubic-bezier(.7,0,.2,1),width .6s cubic-bezier(.7,0,.2,1),height .6s cubic-bezier(.7,0,.2,1),border-radius .6s cubic-bezier(.7,0,.2,1)}
-@media(prefers-reduced-motion:reduce){.dlg .go.nope{animation:none}.dlg .note{animation:none}.fill.on{transition:opacity .2s}}
+@media(prefers-reduced-motion:reduce){.dlg input.nope{animation:none}.dlg .note{animation:none}.fill.on{transition:opacity .2s}}
 .dlg .alt{display:flex;gap:20px;flex-wrap:wrap;font-size:13px}
 .dlg .alt button{font:inherit;color:var(--mute);background:none;border:0;padding:0;cursor:pointer;border-bottom:1px solid transparent}
 .dlg .alt button:hover{color:var(--ink);border-color:currentColor}
@@ -816,11 +817,17 @@ function say(t, ok){
   m.textContent = t; m.className = 'card note ' + (ok ? 'ok' : 'err');
   void m.offsetWidth; m.hidden = false;
 }
-function fail(t){
+// Show the error card, and outline and shake the field(s) at fault (if any).
+function fail(t, ids = []){
   say(t);
-  const go = $('loginGo'); go.classList.remove('nope'); void go.offsetWidth; go.classList.add('nope');
+  ['loginEmail', 'loginPw'].forEach(id => $(id).classList.toggle('bad', ids.includes(id)));
+  ids.forEach(id => { const el = $(id); el.classList.remove('nope'); void el.offsetWidth; el.classList.add('nope'); });
+  if (ids[0]) $(ids[0]).focus();
 }
-$('loginGo').addEventListener('animationend', e => e.currentTarget.classList.remove('nope'));
+['loginEmail', 'loginPw'].forEach(id => {
+  $(id).addEventListener('animationend', e => e.currentTarget.classList.remove('nope'));
+  $(id).addEventListener('input', e => e.currentTarget.classList.remove('bad'));
+});
 function enter(go = $('loginGo')){
   // The button turns black and grows to cover the whole screen, then we go to the app.
   const f = $('loginFill'), r = go.getBoundingClientRect();
@@ -832,6 +839,7 @@ function enter(go = $('loginGo')){
   setTimeout(() => { location.href = APP; }, reduce ? 200 : 650);
 }
 function setMode(k){
+  ['loginEmail', 'loginPw'].forEach(id => $(id).classList.remove('bad', 'nope'));
   mode = k; const m = MODES[k];
   $('loginTitle').textContent = m.title; $('loginLead').textContent = m.lead; $('loginGo').textContent = m.go; $('loginGo').disabled = false;
   $('pwRow').style.display = k === 'reset' || k === 'me' ? 'none' : '';
@@ -870,8 +878,8 @@ $('loginForm').addEventListener('submit', async e => {
   if (mode === 'me') return enter();
   if (!sb) return fail("Sign-in isn't available right now. You can still continue without an account.");
   const email = $('loginEmail').value.trim(), pw = $('loginPw').value, go = $('loginGo');
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail('Enter a valid email address.');
-  if (mode !== 'reset' && pw.length < 8) return fail('Passwords are at least 8 characters.');
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail('Enter a valid email address.', ['loginEmail']);
+  if (mode !== 'reset' && pw.length < 8) return fail('Passwords are at least 8 characters.', ['loginPw']);
   go.disabled = true; say('');
   try {
     if (mode === 'in'){
@@ -887,7 +895,12 @@ $('loginForm').addEventListener('submit', async e => {
       const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: back }); if (error) throw error;
       say('If that email has an account, a reset link is on its way.', true);
     }
-  } catch (err) { const t = err.message || String(err); fail(/fetch|network/i.test(t) ? "Couldn't reach the sign-in service. Check your connection and try again." : /invalid login/i.test(t) ? 'That email and password don\'t match an account.' : t); }
+  } catch (err) { const t = err.message || String(err); if (/fetch|network/i.test(t)) fail("Couldn't reach the sign-in service. Check your connection and try again.");
+    // Supabase doesn't say which half was wrong, so both fields are marked.
+    else if (/invalid login/i.test(t)) fail('That email and password don\'t match an account.', ['loginEmail', 'loginPw']);
+    else if (/email/i.test(t)) fail(t, ['loginEmail']);
+    else if (/password/i.test(t)) fail(t, ['loginPw']);
+    else fail(t); }
   go.disabled = false;
 });
 }
