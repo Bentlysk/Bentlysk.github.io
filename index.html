@@ -56,8 +56,22 @@ nav button:hover{border-color:currentColor}
 .dlg input:focus{border-color:var(--mute)}
 .dlg .go{font:inherit;font-weight:500;color:var(--bg);background:var(--ink);border:0;border-radius:999px;padding:11px 20px;cursor:pointer;margin-top:4px}
 .dlg .go:disabled{opacity:.5;cursor:default}
-.dlg .msg{font-size:13px;min-height:0;margin:0}.dlg .msg:empty{display:none}
-.dlg .msg.err{color:light-dark(#c4383c,#f0555a)}.dlg .msg.ok{color:var(--ink)}
+.dlg.stack{padding:0;border:0;background:none;overflow:visible;max-height:none}
+.dlg .card{position:relative;padding:28px;border:1px solid var(--line);border-radius:14px;background:var(--bg)}
+.dlg .note{margin-top:10px;padding:14px 18px;font-size:14px;display:flex;gap:10px;align-items:baseline;animation:drop .32s cubic-bezier(.2,1.4,.4,1)}
+.dlg .note[hidden]{display:none}
+.dlg .note::before{content:'';flex:none;width:8px;height:8px;border-radius:50%;background:currentColor;transform:translateY(-1px)}
+.dlg .note.err{color:light-dark(#c4383c,#f0555a);border-color:light-dark(#f0c4c5,#5a2427)}
+.dlg .note.ok{color:var(--ink)}
+@keyframes drop{from{opacity:0;transform:translateY(-14px) scale(.96)}}
+.dlg .go{transition:transform .15s,background-color .2s}
+.dlg .go:active{transform:scale(.97)}
+.dlg .go.nope{animation:nope .55s cubic-bezier(.36,.07,.19,.97);background:light-dark(#c4383c,#f0555a)}
+@keyframes nope{10%,90%{transform:translateX(-2px)}20%,80%{transform:translateX(5px)}30%,50%,70%{transform:translateX(-10px) rotate(-1deg)}40%,60%{transform:translateX(10px) rotate(1deg)}}
+.dlg .go.yes,.dlg .go.yes:disabled{background:#000;color:#fff;opacity:1}
+.fill{position:fixed;background:#000;border-radius:999px;pointer-events:none;opacity:0;z-index:5}
+.fill.on{opacity:1;transition:left .6s cubic-bezier(.7,0,.2,1),top .6s cubic-bezier(.7,0,.2,1),width .6s cubic-bezier(.7,0,.2,1),height .6s cubic-bezier(.7,0,.2,1),border-radius .6s cubic-bezier(.7,0,.2,1)}
+@media(prefers-reduced-motion:reduce){.dlg .go.nope{animation:none}.dlg .note{animation:none}.fill.on{transition:opacity .2s}}
 .dlg .alt{display:flex;gap:20px;flex-wrap:wrap;font-size:13px}
 .dlg .alt button{font:inherit;color:var(--mute);background:none;border:0;padding:0;cursor:pointer;border-bottom:1px solid transparent}
 .dlg .alt button:hover{color:var(--ink);border-color:currentColor}
@@ -83,7 +97,8 @@ nav button:hover{border-color:currentColor}
   <button type="button" id="aboutBtn" aria-haspopup="dialog">About</button>
 </nav>
 
-<dialog id="login" class="dlg" aria-labelledby="loginTitle">
+<dialog id="login" class="dlg stack" aria-labelledby="loginTitle">
+ <div class="card">
   <button class="x" type="button" data-close aria-label="Close">×</button>
   <h2 id="loginTitle">Sign in</h2>
   <p id="loginLead"></p>
@@ -91,10 +106,12 @@ nav button:hover{border-color:currentColor}
     <label id="emailRow">Email<input type="email" id="loginEmail" autocomplete="email" required></label>
     <label id="pwRow">Password<input type="password" id="loginPw" autocomplete="current-password" minlength="8" required></label>
     <p class="legal" id="loginLegal">By creating an account you agree to the <a href="/backtester/terms.html" target="_blank" rel="noopener">Terms of Service</a> and <a href="/backtester/privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.</p>
-    <p class="msg" id="loginMsg" role="alert"></p>
     <button class="go" type="submit" id="loginGo">Sign in</button>
     <div class="alt" id="loginAlt"></div>
   </form>
+ </div>
+ <div class="card note" id="loginMsg" role="alert" hidden></div>
+ <div class="fill" id="loginFill" aria-hidden="true"></div>
 </dialog>
 
 <dialog id="about" class="dlg" aria-labelledby="aboutTitle">
@@ -750,7 +767,7 @@ setMode('3d');
 <script>
 {
 const $ = id => document.getElementById(id);
-const APP = '/backtester/';
+const APP = '/backtester/', reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 document.querySelectorAll('.dlg').forEach(d => {
   d.addEventListener('click', e => { const r = d.getBoundingClientRect();
     if (e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) d.close(); });
@@ -771,7 +788,26 @@ const MODES = {
   reset: { title: 'Reset your password', lead: 'We will email you a link to choose a new password.', go: 'Send reset link', alt: [['in', 'Back to sign in']] }
 };
 let mode = 'in';
-function say(t, ok){ const m = $('loginMsg'); m.textContent = t || ''; m.className = 'msg ' + (ok ? 'ok' : 'err'); }
+function say(t, ok){
+  const m = $('loginMsg'); m.hidden = true; if (!t) return;
+  m.textContent = t; m.className = 'card note ' + (ok ? 'ok' : 'err');
+  void m.offsetWidth; m.hidden = false;
+}
+function fail(t){
+  say(t);
+  const go = $('loginGo'); go.classList.remove('nope'); void go.offsetWidth; go.classList.add('nope');
+}
+$('loginGo').addEventListener('animationend', e => e.currentTarget.classList.remove('nope'));
+function enter(){
+  // The button turns black and grows to cover the whole screen, then we go to the app.
+  const go = $('loginGo'), f = $('loginFill'), r = go.getBoundingClientRect();
+  go.classList.add('yes'); say('');
+  Object.assign(f.style, {left:r.left+'px', top:r.top+'px', width:r.width+'px', height:r.height+'px'});
+  void f.offsetWidth; f.classList.add('on');
+  const d = Math.hypot(innerWidth, innerHeight);
+  Object.assign(f.style, {left:(r.left + r.width/2 - d)+'px', top:(r.top + r.height/2 - d)+'px', width:2*d+'px', height:2*d+'px', borderRadius:'50%'});
+  setTimeout(() => { location.href = APP; }, reduce ? 200 : 650);
+}
 function setMode(k){
   mode = k; const m = MODES[k];
   $('loginTitle').textContent = m.title; $('loginLead').textContent = m.lead; $('loginGo').textContent = m.go; $('loginGo').disabled = false;
@@ -791,24 +827,24 @@ $('loginBtn').addEventListener('click', async e => {
 $('loginForm').addEventListener('submit', async e => {
   e.preventDefault();
   const email = $('loginEmail').value.trim(), pw = $('loginPw').value, go = $('loginGo');
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return say('Enter a valid email address.');
-  if (mode !== 'reset' && pw.length < 8) return say('Passwords are at least 8 characters.');
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail('Enter a valid email address.');
+  if (mode !== 'reset' && pw.length < 8) return fail('Passwords are at least 8 characters.');
   go.disabled = true; say('');
   try {
     if (mode === 'in'){
       const { error } = await sb.auth.signInWithPassword({ email, password: pw }); if (error) throw error;
-      go.textContent = 'Opening Caffeine…'; location.href = APP; return;
+      enter(); return;
     }
     if (mode === 'up'){
       const { data, error } = await sb.auth.signUp({ email, password: pw, options: { emailRedirectTo: back } }); if (error) throw error;
-      if (data && data.session){ location.href = APP; return; }
+      if (data && data.session){ enter(); return; }
       say('Check your inbox for a confirmation link, then sign in here.', true);
     }
     if (mode === 'reset'){
       const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: back }); if (error) throw error;
       say('If that email has an account, a reset link is on its way.', true);
     }
-  } catch (err) { const t = err.message || String(err); say(/fetch|network/i.test(t) ? "Couldn't reach the sign-in service. Check your connection and try again." : t); }
+  } catch (err) { const t = err.message || String(err); fail(/fetch|network/i.test(t) ? "Couldn't reach the sign-in service. Check your connection and try again." : /invalid login/i.test(t) ? 'That email and password don\'t match an account.' : t); }
   go.disabled = false;
 });
 }
