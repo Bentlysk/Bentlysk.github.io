@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Brandon Boyd</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fbfbfa,#0f0f10);--ink:light-dark(#161616,#ededeb);--mute:light-dark(#8b8b86,#7d7d79);--line:light-dark(#e4e4e0,#2a2a2e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Geist,ui-sans-serif,system-ui,sans-serif;overflow:hidden;-webkit-font-smoothing:antialiased}
+#c,#c2{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;outline:none;display:block}
+#c.grabbing,#c2.grabbing{cursor:grabbing}#c.over{cursor:pointer}
+#curtain{position:fixed;inset:0;z-index:20;background:#000;pointer-events:none;animation:curtain 1.6s cubic-bezier(.45,0,.25,1) .35s forwards}
+@keyframes curtain{to{opacity:0;visibility:hidden}}
+.cap{transition:opacity .9s ease}body.intro .cap,body.intro .hint{opacity:0}
+@media(prefers-reduced-motion:reduce){#curtain{animation-duration:.4s;animation-delay:0s}}
+#lab{position:fixed;z-index:1;font-size:13px;color:var(--mute);pointer-events:none;opacity:0;transition:opacity .15s;white-space:nowrap}
+.corner{position:fixed;z-index:1;padding:clamp(18px,3vw,32px);pointer-events:none}
+.corner a{pointer-events:auto}
+.tl{top:0;left:0}.tr{top:0;right:0}.br{bottom:0;right:0;text-align:right}
+h1{font-size:15px;font-weight:500;margin:0}
+p{margin:0;color:var(--mute)}
+nav{display:flex;gap:20px;flex-wrap:wrap;justify-content:flex-end}
+a{color:var(--ink);text-decoration:none;border-bottom:1px solid transparent;transition:border-color .2s}
+a:hover{border-color:currentColor}
+a:focus-visible,button:focus-visible,#c:focus-visible,#c2:focus-visible{outline:2px solid var(--ink);outline-offset:3px;border-radius:4px}
+.cap{position:fixed;left:50%;top:calc(50% + min(40vw,40vh));transform:translateX(-50%);z-index:1;text-align:center;width:min(92vw,560px)}
+#mol{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:9px 18px;min-height:44px;cursor:pointer;display:inline-flex;gap:10px;align-items:baseline;transition:border-color .2s}
+#mol:hover{border-color:var(--mute)}
+#mol .fm{color:var(--mute);font-variant-numeric:tabular-nums}
+#mol sub{font-size:.72em;line-height:0;vertical-align:-.2em}
+#note{font-size:13px;margin-top:10px;min-height:1.5em;text-wrap:balance}
+#mol{white-space:nowrap}
+.hint{font-size:13px;transition:opacity 1s}
+.hint.gone{opacity:0}
+@media(max-width:600px){
+  body{font-size:14px}
+  nav{flex-direction:column;gap:2px;align-items:flex-end}
+  .br{left:0;text-align:center}
+}
+</style>
+</head>
+<body>
+<div id="curtain" aria-hidden="true"></div>
+<canvas id="c" tabindex="0" aria-label="Interactive molecule. Drag to spin, drag an atom to pull it, double-tap to heat it up. Arrow keys rotate, space heats, N switches molecule."></canvas>
+<div id="lab"></div>
+
+<header class="corner tl">
+  <h1>Brandon Boyd</h1>
+  <p>Biochemistry &amp; accounting, UW Bothell</p>
+</header>
+
+<nav class="corner tr" aria-label="Links">
+  <a href="mailto:brwboyd@outlook.com">brwboyd@outlook.com</a>
+  <a href="https://github.com/Bentlysk">GitHub</a>
+  <a href="https://www.linkedin.com/in/rising-waters/">LinkedIn</a>
+</nav>
+
+<div class="cap">
+  <button id="mol" type="button"></button>
+  <p id="note"></p>
+</div>
+
+<p class="corner br hint" id="hint">drag to spin · pull an atom · double-tap to heat</p>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const cv = document.getElementById('c'), labEl = document.getElementById('lab');
+const molBtn = document.getElementById('mol'), noteEl = document.getElementById('note'), hint = document.getElementById('hint');
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const NAMES = {C:'carbon', H:'hydrogen', N:'nitrogen', O:'oxygen'};
+const RAD = {C:.34, N:.33, O:.32, H:.22, P:.36};
+const MASS = {C:1, N:1, O:1, H:.6, P:1};
+const VAL = {C:4, N:3, O:2};
+
+const MOLS = [
+  {name:'caffeine', note:'1,3,7-trimethylxanthine, the one in your coffee',
+   atoms:'N C N C C C N C N O O C C C',
+   bonds:[[0,1],[1,2],[2,3],[3,4,2],[4,5],[5,0],[3,8],[8,7,2],[7,6],[6,4],[1,9,2],[5,10,2],[0,11],[2,12],[6,13]]},
+  {name:'adrenomedullin', kind:'protein', note:'a peptide hormone: helical in membranes, disordered in water'},
+  {name:'dopamine', note:'a catecholamine: two ring OH groups, one ethylamine tail',
+   atoms:'C C C C C C O O C C N',
+   bonds:[[0,1,2],[1,2],[2,3,2],[3,4],[4,5,2],[5,0],[2,6],[3,7],[0,8],[8,9],[9,10]]},
+  {name:'L-alanine', note:'the (S) stereocenter is real; spin it and check',
+   atoms:'N C C C O O',
+   bonds:[[0,1],[1,2],[1,3],[3,4,2],[3,5]], chiral:[[1,0,3,2]]},
+  {name:'benzene', note:'six π electrons, drawn as one Kekulé structure',
+   atoms:'C C C C C C',
+   bonds:[[0,1,2],[1,2],[2,3,2],[3,4],[4,5,2],[5,0]]},
+  {name:'cyclohexane', note:'pull a carbon through the ring to flip the chair',
+   atoms:'C C C C C C',
+   bonds:[[0,1],[1,2],[2,3],[3,4],[4,5],[5,0]]},
+];
+
+const key = (a,b) => a<b ? a+','+b : b+','+a;
+
+function prep(m){
+  const el = m.atoms.split(' ');
+  const B = m.bonds.map(b => [b[0], b[1], b[2]||1]);
+  const ord = el.map(() => 0);
+  B.forEach(([a,b,o]) => { ord[a]+=o; ord[b]+=o; });
+  const n0 = el.length;
+  for (let i=0;i<n0;i++) for (let k=ord[i]; k<VAL[el[i]]; k++){ el.push('H'); B.push([i, el.length-1, 1]); }
+  const N = el.length, nb = el.map(() => []), multi = el.map(() => 1);
+  B.forEach(([a,b,o]) => { nb[a].push(b); nb[b].push(a); if (o>1){ multi[a]=Math.max(multi[a],o); multi[b]=Math.max(multi[b],o); } });
+  const ang = el.map((e,i) => {
+    if (multi[i]===3) return Math.PI;
+    if (multi[i]===2) return 2.0944;
+    if ((e==='N'||e==='O') && nb[i].some(j => multi[j]===2)) return 2.0944;
+    return 1.9106;
+  });
+  const L = {}, springs = [];
+  B.forEach(([a,b,o]) => {
+    const r = (el[a]==='H'||el[b]==='H') ? .72 : (o===2 ? .88 : 1);
+    L[key(a,b)] = r; springs.push([a,b,r,60]);
+  });
+  for (let c=0;c<N;c++){
+    const s = nb[c];
+    for (let x=0;x<s.length;x++) for (let y=x+1;y<s.length;y++){
+      const a=s[x], b=s[y], ra=L[key(a,c)], rb=L[key(b,c)];
+      springs.push([a,b,Math.sqrt(ra*ra+rb*rb-2*ra*rb*Math.cos(ang[c])),25]);
+    }
+  }
+  const near = new Set(springs.map(s => key(s[0],s[1])));
+  const rep = [];
+  for (let i=0;i<N;i++) for (let j=i+1;j<N;j++) if (!near.has(key(i,j))){
+    const h = (el[i]==='H') + (el[j]==='H');
+    rep.push([i,j,[2,1.7,1.4][h]]);
+  }
+  return {m, el, B, N, springs, rep, mass: el.map(e => MASS[e]), chiral: m.chiral||[]};
+}
+
+function pair(p,f,i,j,r,k,push){
+  const a=i*3, b=j*3, dx=p[b]-p[a], dy=p[b+1]-p[a+1], dz=p[b+2]-p[a+2];
+  const d = Math.sqrt(dx*dx+dy*dy+dz*dz) || 1e-6, e = d-r;
+  if (push && e>0) return 0;
+  const s = k*e/d;
+  f[a]+=s*dx; f[a+1]+=s*dy; f[a+2]+=s*dz; f[b]-=s*dx; f[b+1]-=s*dy; f[b+2]-=s*dz;
+  return .5*k*e*e;
+}
+function forces(S,p,f){
+  f.fill(0); let E=0;
+  for (const s of S.springs) E += pair(p,f,s[0],s[1],s[2],s[3],false);
+  for (const s of S.rep) E += pair(p,f,s[0],s[1],s[2],6,true);
+  if (S.contacts) contactForces(S,p,f);
+  return E;
+}
+function center(S,p){
+  let cx=0,cy=0,cz=0,M=0;
+  for (let i=0;i<S.N;i++){ const m=S.mass[i]; cx+=p[i*3]*m; cy+=p[i*3+1]*m; cz+=p[i*3+2]*m; M+=m; }
+  return [cx/M, cy/M, cz/M];
+}
+function triple(p,c,a,b,d){
+  const v = i => [p[i*3]-p[c*3], p[i*3+1]-p[c*3+1], p[i*3+2]-p[c*3+2]];
+  const A=v(a), Bv=v(b), D=v(d);
+  return A[0]*(Bv[1]*D[2]-Bv[2]*D[1]) + A[1]*(Bv[2]*D[0]-Bv[0]*D[2]) + A[2]*(Bv[0]*D[1]-Bv[1]*D[0]);
+}
+function relax(S){
+  let best=null, bestE=Infinity;
+  const f = new Float64Array(S.N*3);
+  for (let seed=0; seed<5; seed++){
+    const p = new Float64Array(S.N*3).map(() => (Math.random()-.5)*3), v = new Float64Array(S.N*3);
+    let E = 0;
+    for (let t=0;t<2000;t++){
+      E = forces(S,p,f);
+      for (let i=0;i<S.N;i++){ const m=S.mass[i]; for (let c=0;c<3;c++){ const q=i*3+c; v[q]=(v[q]+f[q]/m*.03)*.86; p[q]+=v[q]*.03; } }
+    }
+    if (E<bestE){ bestE=E; best=p; }
+  }
+  const c = center(S,best);
+  for (let i=0;i<S.N;i++) for (let k=0;k<3;k++) best[i*3+k]-=c[k];
+
+  if (S.chiral.some(([c0,a,b,d]) => triple(best,c0,a,b,d) > 0)) for (let i=0;i<S.N;i++) best[i*3+2]*=-1;
+  let r=0;
+  for (let i=0;i<S.N;i++) r = Math.max(r, Math.hypot(best[i*3],best[i*3+1],best[i*3+2]) + RAD[S.el[i]]);
+  S.rest = best; S.radius = r;
+}
+
+const ADM = {
+  res:'Tyr Arg Gln Ser Met Asn Asn Phe Gln Gly Leu Arg Ser Phe Gly Cys Arg Phe Gly Thr Cys Thr Val Gln Lys Leu Ala His Gln Ile Tyr Gln Phe Thr Asp Lys Asp Lys Asp Asn Val Ala Pro Arg Ser Lys Ile Ser Pro Gln Gly Tyr'.split(' '),
+  xyz:[0.703,1.898,4.616,0.953,1.25,3.895,1.639,1.151,3.173,1.897,0.583,2.39,1.786,-0.409,2.461,2.568,-0.701,1.908,3.038,-0.62,1.027,3.493,-1.225,0.373,3.482,-1.615,-0.549,2.727,-2.235,-0.347,2.823,-2.967,0.328,2.058,-2.857,0.964,1.503,-2.357,0.297,0.966,-3.173,0.081,0.573,-3.991,0.495,-0.356,-4.143,0.158,-0.608,-4.293,-0.799,-1.427,-3.741,-0.638,-1.846,-3.255,0.127,-1.434,-2.529,0.674,-0.496,-2.665,0.352,-0.495,-2.806,-0.639,-0.184,-2.321,-1.457,-1.032,-1.795,-1.386,-0.864,-1.503,-0.443,0.104,-1.368,-0.659,-0.032,-0.849,-1.504,-0.527,-0.196,-0.928,0.37,0.213,-0.755,0.749,0.028,-1.663,0.261,0.841,-1.983,0.399,1.34,-1.127,1.37,1.55,-1.251,1.242,1.768,-2.22,0.263,1.93,-2.349,0.351,1.83,-3.341,-0.614,1.593,-3.458,-1.456,1.866,-2.991,-2.404,1.55,-2.918,-2.841,2.298,-2.417,-2.471,2.023,-1.529,-1.76,2.305,-0.884,-1.394,2.08,0.027,-1.602,2.997,0.37,-2.539,3.009,0.017,-2.749,2.132,0.45,-2.304,2.213,1.343,-1.912,3.006,1.811,-1.264,2.718,2.526,-0.806,3.607,2.467,0.105,3.209,2.553,-0.007,2.624,3.356]
+};
+function buildProtein(m){
+  const V = ADM, N = V.res.length, p = new Float64Array(N*3);
+
+  for (let i=0;i<N;i++){ p[i*3]=V.xyz[i*3]; p[i*3+1]=-V.xyz[i*3+1]; p[i*3+2]=V.xyz[i*3+2]; }
+  const S = {m, N, el:V.res.map(() => 'P'), mass:V.res.map(() => 1), chiral:[], kind:'protein',
+    B:[], springs:[], rep:[], contacts:[], shape:[], damp:.972, bondR:.15, viewR:0, fm:N+' residues · PDB 2L7S'};
+  const dist = (i,j) => Math.hypot(p[i*3]-p[j*3], p[i*3+1]-p[j*3+1], p[i*3+2]-p[j*3+2]);
+  const core = i => i>=15 && i<=33;
+  for (let i=0; i<N-1; i++){ S.B.push([i,i+1,1]); S.springs.push([i,i+1,dist(i,i+1),60]); }
+  S.ss = S.B.length; S.B.push([15,20,1]); S.springs.push([15,20,dist(15,20),60]);
+  for (let i=0; i<N-2; i++) S.springs.push([i,i+2,dist(i,i+2), core(i)&&core(i+2) ? 8 : 3]);
+
+  for (let i=0; i<N-3; i++) if (!(core(i)&&core(i+3))) S.springs.push([i,i+3,dist(i,i+3),1.2]);
+  for (let i=0; i<N; i++) for (let j=i+3; j<N; j++){
+    if (i===15 && j===20) continue;
+    if (j===i+3 && !(core(i)&&core(j))) continue;
+    const d = dist(i,j);
+    if (core(i) && core(j)){ S.shape.push([i,j,d]); if (d < 2.2){ S.contacts.push([i,j,d]); continue; } }
+    S.rep.push([i,j,1.05]);
+  }
+  const c = center(S,p);
+  for (let i=0; i<N; i++) for (let k=0; k<3; k++) p[i*3+k] -= c[k];
+  let rad = 0; for (let i=0; i<N; i++) rad = Math.max(rad, Math.hypot(p[i*3],p[i*3+1],p[i*3+2]) + RAD.P);
+  S.rest = p; S.radius = rad; S.viewR = rad*1.15;
+  S.tail = V.res.map((_,i) => !core(i)); S.wall = rad*.8;
+  S.labels = V.res.map((r,i) => { const n = i+1;
+    return r + n + (n===16||n===21 ? ', disulfide (Cys16–Cys21)' : n>=22&&n<=34 ? ', helix' : n>16&&n<21 ? ', disulfide ring'
+      : n===1 ? ', N-terminus' : n===N ? ', C-terminus (amidated)' : n<16 ? ', N-terminal tail' : ', C-terminal tail'); });
+  S.colors = V.res.map((_,i) => { const t = i/(N-1); return [(225 - 215*t)/360, .62, .54]; });
+  S.ssColor = 0xe8b923;
+  S.noise = V.res.map(() => .05);
+  S.status = () => Math.round(S.formed*100) + '% of the helix and disulfide ring folded · pull to unravel it';
+  return S;
+}
+function contactForces(S,p,f){
+  let formed = 0;
+  for (const [i,j,r0] of S.contacts){
+    const a=i*3, b=j*3, dx=p[b]-p[a], dy=p[b+1]-p[a+1], dz=p[b+2]-p[a+2];
+    const d = Math.sqrt(dx*dx+dy*dy+dz*dz) || 1e-6, e = d - r0;
+    let s;
+    if (e < .7){ s = 10*e/d; if (e < .35) formed++; }
+    else s = Math.min(.5, .06*e)/d;
+    f[a]+=s*dx; f[a+1]+=s*dy; f[a+2]+=s*dz; f[b]-=s*dx; f[b+1]-=s*dy; f[b+2]-=s*dz;
+  }
+  if (S.shape) for (const [i,j,r0] of S.shape){
+    const a=i*3, b=j*3, dx=p[b]-p[a], dy=p[b+1]-p[a+1], dz=p[b+2]-p[a+2];
+    const d = Math.sqrt(dx*dx+dy*dy+dz*dz) || 1e-6, e = d - r0, cap = S.shapeCap || .2, s = Math.max(-cap, Math.min(cap, (S.shapeK || .08)*e))/d;
+    f[a]+=s*dx; f[a+1]+=s*dy; f[a+2]+=s*dz; f[b]-=s*dx; f[b+1]-=s*dy; f[b+2]-=s*dz;
+  }
+  if (S.tail) for (let i=0;i<S.N;i++) if (S.tail[i]){
+    const a=i*3, r=Math.hypot(p[a],p[a+1],p[a+2]), e=r-S.wall;
+    if (e>0){ const k=-1.2*e/r; f[a]+=k*p[a]; f[a+1]+=k*p[a+1]; f[a+2]+=k*p[a+2]; }
+  }
+  if (S.contacts.length) S.formed = formed / S.contacts.length;
+}
+
+function formula(el){
+  const n = {}; el.forEach(e => n[e]=(n[e]||0)+1);
+  const order = ['C','H', ...Object.keys(n).filter(e => e!=='C'&&e!=='H').sort()];
+  return order.filter(e => n[e]).map(e => e + (n[e]>1 ? '<sub>'+n[e]+'</sub>' : '')).join('');
+}
+
+const isDark = () => { const t=document.documentElement.dataset.theme; return t ? t==='dark' : matchMedia('(prefers-color-scheme: dark)').matches; };
+
+function initDial(){
+  const c2 = document.createElement('canvas'); c2.id = 'c2'; c2.tabIndex = 0;
+  c2.setAttribute('aria-label', 'Newman projection dial. Drag around it to rotate the bond; flick it and it settles into an energy well. Arrow keys rotate, N switches molecule.');
+  document.body.insertBefore(c2, cv);
+  const g = c2.getContext('2d');
+  const DM = [
+    {name:'butane', fm:'C<sub>4</sub>H<sub>10</sub>', note:'C2–C3 bond: gauche costs about 3.8 kJ/mol, eclipsed methyls about 19', me:true,
+     E:f => 5.1*(1+Math.cos(f))/2 + 14.7*(1+Math.cos(3*f))/2, max:19.8, names:['syn (eclipsed)','gauche','eclipsed','anti','eclipsed','gauche']},
+    {name:'ethane', fm:'C<sub>2</sub>H<sub>6</sub>', note:'C–C bond: a 12 kJ/mol barrier every 120°', me:false,
+     E:f => 12*(1+Math.cos(3*f))/2, max:12, names:['eclipsed','staggered','eclipsed','staggered','eclipsed','staggered']},
+  ];
+  let di = 0, th = -.7, om = 0, W2 = 1, H2 = 1, dpr2 = 1, grab = null, lastTap2 = 0, touched2 = false;
+  const TAU = Math.PI*2, wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+  const geo = () => { const m = Math.min(W2,H2); return {m, cx:W2/2, cy:H2*.44, R:m*.25}; };
+
+  function caption(){
+    const d = DM[di];
+    molBtn.innerHTML = '<span>'+d.name+'</span><span class="fm">'+d.fm+'</span><span class="fm" aria-hidden="true">→</span>';
+    molBtn.setAttribute('aria-label', 'Next molecule. Showing '+d.name);
+    noteEl.textContent = d.note;
+  }
+  function resize2(){
+    dpr2 = Math.min(2, devicePixelRatio||1); W2 = c2.clientWidth || 1; H2 = c2.clientHeight || 1;
+    c2.width = Math.round(W2*dpr2); c2.height = Math.round(H2*dpr2);
+  }
+
+  function sub(cx, cy, ang, from, len, isMe, R, col){
+    const ca = Math.cos(ang), sa = Math.sin(ang);
+    g.strokeStyle = col.ink; g.lineWidth = Math.max(3, R*.028); g.lineCap = 'round';
+    g.beginPath(); g.moveTo(cx+from*ca, cy+from*sa); g.lineTo(cx+len*ca, cy+len*sa); g.stroke();
+    const r = isMe ? Math.max(15, R*.115) : Math.max(10, R*.068), d = len + r*.95, x = cx+d*ca, y = cy+d*sa;
+    g.beginPath(); g.arc(x, y, r, 0, TAU);
+    if (isMe){ g.fillStyle = isMe; g.fill(); }
+    else { g.fillStyle = col.face; g.fill(); g.lineWidth = Math.max(1.5, R*.012); g.stroke(); }
+    g.fillStyle = isMe ? '#fff' : col.ink; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = '600 ' + Math.round(isMe ? r*.62 : r*1.05) + 'px Geist, ui-sans-serif, system-ui, sans-serif';
+    g.fillText(isMe ? 'CH₃' : 'H', x, y+1);
+  }
+
+  function draw2(){
+    const dk = isDark(), col = dk
+      ? {ink:'#ededeb', mute:'#7d7d79', line:'#2a2a2e', face:'#161618', red:'#f0555a', slate:'#7c8597'}
+      : {ink:'#161616', mute:'#8b8b86', line:'#e6e6e2', face:'#ffffff', red:'#e5484d', slate:'#5a6270'};
+    const {m, cx, cy, R} = geo(), D = DM[di];
+    g.setTransform(dpr2,0,0,dpr2,0,0); g.clearRect(0,0,W2,H2);
+
+    g.beginPath(); g.arc(cx, cy, R*1.14, 0, TAU); g.fillStyle = dk ? '#141416' : '#fafaf8'; g.fill();
+    g.lineWidth = 1; g.strokeStyle = col.line; g.stroke();
+    for (let a=0; a<360; a+=5){
+      const big = a%60===0, t = a*Math.PI/180 + th, r1 = R*(big ? 1.02 : a%30===0 ? 1.06 : 1.08);
+      g.strokeStyle = big ? col.ink : col.line; g.lineWidth = big ? 2 : 1;
+      g.beginPath(); g.moveTo(cx+r1*Math.cos(t), cy+r1*Math.sin(t)); g.lineTo(cx+R*1.12*Math.cos(t), cy+R*1.12*Math.sin(t)); g.stroke();
+    }
+    g.beginPath(); g.arc(cx+R*1.14*Math.cos(th+Math.PI/2), cy+R*1.14*Math.sin(th+Math.PI/2), Math.max(6, R*.04), 0, TAU); g.fillStyle = col.red; g.fill();
+
+    [Math.PI/2, Math.PI/2+TAU/3, Math.PI/2+2*TAU/3].forEach((a,i) => sub(cx, cy, a+th, R*.36, R*.66, (i===0 && D.me) ? col.slate : false, R, col));
+    g.beginPath(); g.arc(cx, cy, R*.36, 0, TAU); g.fillStyle = col.face; g.fill(); g.lineWidth = Math.max(3, R*.028); g.strokeStyle = col.ink; g.stroke();
+
+    [-Math.PI/2, -Math.PI/2+TAU/3, -Math.PI/2+2*TAU/3].forEach((a,i) => sub(cx, cy, a, 0, R*.6, (i===0 && D.me) ? col.red : false, R, col));
+    g.beginPath(); g.arc(cx, cy, Math.max(4, R*.03), 0, TAU); g.fillStyle = col.ink; g.fill();
+
+    const phi = ((th + Math.PI) % TAU + TAU) % TAU, deg = Math.round(phi*180/Math.PI) % 360, E = D.E(phi);
+    const near = Math.round(deg/60) % 6, off = Math.abs(deg - Math.round(deg/60)*60);
+    const label = off <= 12 ? D.names[near] : 'turning';
+    let y = cy + R*1.14 + 26;
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = '500 15px Geist, ui-sans-serif, system-ui, sans-serif'; g.fillStyle = col.ink;
+    g.fillText(label + ' · ' + E.toFixed(1) + ' kJ/mol · ' + deg + '°', cx, y);
+    const ch = Math.max(30, Math.min(56, m*.07)), x0 = cx - R*1.1, cw = R*2.2, yb = y + 18 + ch;
+    g.beginPath(); g.moveTo(x0, yb); g.lineTo(x0+cw, yb); g.strokeStyle = col.line; g.lineWidth = 1; g.stroke();
+    g.beginPath();
+    for (let k=0; k<=120; k++){ const f = k/120*TAU, X = x0+cw*k/120, Y = yb - ch*D.E(f)/D.max; k ? g.lineTo(X,Y) : g.moveTo(X,Y); }
+    g.strokeStyle = col.ink; g.lineWidth = 1.5; g.stroke();
+    g.beginPath(); g.arc(x0+cw*phi/TAU, yb - ch*E/D.max, 5.5, 0, TAU); g.fillStyle = col.red; g.fill();
+  }
+
+  function step2(dt){
+    const D = DM[di], phi = th + Math.PI, h = 1e-3, dE = (D.E(phi+h) - D.E(phi-h))/(2*h);
+    if (!grab) om += -1.6*dE*dt;
+    om *= Math.exp(-2.2*dt);
+    if (!grab) th += om*dt;
+  }
+
+  let last2 = performance.now();
+  let running2 = false;
+  function loop(now){
+    if (mode!=='2d'){ running2 = false; return; }
+    const dt = Math.min(.05, (now-last2)/1000); last2 = now;
+    for (let s=0; s<4; s++) step2(dt/4);
+    th = wrap(th);
+    draw2(); requestAnimationFrame(loop);
+  }
+
+  const pos = e => { const b = c2.getBoundingClientRect(); return [e.clientX-b.left, e.clientY-b.top]; };
+  c2.addEventListener('pointerdown', e => {
+    const [x,y] = pos(e), {cx, cy} = geo();
+    c2.setPointerCapture(e.pointerId); c2.classList.add('grabbing');
+    grab = {a:Math.atan2(y-cy, x-cx), t:performance.now(), x0:x, y0:y, vel:0, moved:false}; om = 0;
+    if (!touched2){ touched2 = true; setTimeout(() => hint.classList.add('gone'), 6000); }
+  });
+  c2.addEventListener('pointermove', e => {
+    if (!grab) return;
+    const [x,y] = pos(e), {cx, cy} = geo(), a = Math.atan2(y-cy, x-cx), now = performance.now();
+    const da = wrap(a - grab.a), dt = Math.max(.001, (now-grab.t)/1000);
+    th += da; grab.vel = grab.vel*.5 + (da/dt)*.5; grab.a = a; grab.t = now;
+    if (Math.hypot(x-grab.x0, y-grab.y0) > 6) grab.moved = true;
+  });
+  function end2(){
+    if (!grab) return;
+    const now = performance.now();
+    om = (now - grab.t < 80) ? Math.max(-25, Math.min(25, grab.vel)) : 0;
+    if (!grab.moved){ if (now - lastTap2 < 320){ om += (Math.random() < .5 ? -1 : 1)*(10 + Math.random()*8); lastTap2 = 0; } else lastTap2 = now; }
+    grab = null; c2.classList.remove('grabbing');
+  }
+  c2.addEventListener('pointerup', end2); c2.addEventListener('pointercancel', end2);
+  c2.addEventListener('keydown', e => {
+    if (e.key==='ArrowLeft'||e.key==='ArrowDown'){ om -= 3; e.preventDefault(); }
+    else if (e.key==='ArrowRight'||e.key==='ArrowUp'){ om += 3; e.preventDefault(); }
+    else if (e.key===' '){ om += (Math.random()<.5?-1:1)*14; e.preventDefault(); }
+    else if (e.key==='n'||e.key==='N'||e.key==='Enter'){ di = (di+1) % DM.length; caption(); }
+  });
+  new ResizeObserver(resize2).observe(c2);
+  resize2();
+  return {
+    start(){ c2.style.display='block'; hint.textContent='twist the dial · flick it and watch it settle'; caption();
+      onNext = () => { di = (di+1) % DM.length; caption(); om += 5; };
+      last2 = performance.now(); if (!running2){ running2 = true; requestAnimationFrame(loop); } },
+    stop(){ c2.style.display='none'; grab = null; }
+  };
+}
+
+function init3D(){
+if (!window.THREE) return false;
+const T = THREE;
+
+const PAL = {
+  light:{C:[0x34373c,0x3a3d42], H:[0xf4f4f0,0xd2d2cd], O:[0xe2464b,0xc93f44], N:[0x3b5bd6,0x3753c4], floor:.09},
+  dark: {C:[0x6c717a,0x5c6068], H:[0xeeeeea,0xa8a8a3], O:[0xf0555a,0xd24a4f], N:[0x5a78f0,0x4f6bdc], floor:.5}
+};
+
+let renderer;
+try { renderer = new T.WebGLRenderer({canvas:cv, antialias:true, alpha:true}); }
+catch(e){ return false; }
+if (!renderer) return false;
+
+const scene = new T.Scene(), camera = new T.PerspectiveCamera(30, 1, .1, 400);
+const FOV = 30*Math.PI/180, TILT = .16;
+scene.add(new T.HemisphereLight(0xffffff, 0x8f8f8a, .75));
+const keyL = new T.DirectionalLight(0xffffff, 1.25); keyL.position.set(-4, 5, 8); scene.add(keyL);
+const rimL = new T.DirectionalLight(0xffffff, .45); rimL.position.set(6, 1, -5); scene.add(rimL);
+const topL = new T.DirectionalLight(0xffffff, .35); topL.position.set(.6, 14, 1.5); scene.add(topL);
+
+const blobTex = (() => { const c=document.createElement('canvas'); c.width=c.height=128; const g=c.getContext('2d');
+  const r=g.createRadialGradient(64,64,0,64,64,64); r.addColorStop(0,'rgba(0,0,0,1)'); r.addColorStop(.45,'rgba(0,0,0,.45)'); r.addColorStop(1,'rgba(0,0,0,0)');
+  g.fillStyle=r; g.fillRect(0,0,128,128); return new T.CanvasTexture(c); })();
+const shadowMat = new T.MeshBasicMaterial({map:blobTex, transparent:true, depthWrite:false, opacity:.1, color:0x000000});
+const blobGeo = new T.PlaneGeometry(1,1); blobGeo.rotateX(-Math.PI/2);
+let shadows = null, floorY = -3;
+const group = new T.Group(); scene.add(group);
+const sphereGeo = new T.SphereGeometry(1, 40, 28), cylGeo = new T.CylinderGeometry(1, 1, 1, 20, 1, true);
+const atomMat = new T.MeshStandardMaterial({roughness:.32, metalness:0});
+const bondMat = new T.MeshStandardMaterial({roughness:.45, metalness:0});
+if (renderer){
+  renderer.outputEncoding = T.sRGBEncoding;
+  renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.1;
+  renderer.setClearColor(0x000000, 0);
+}
+
+let S, p, v, f, idx=0, t0=0, W=1, H=1, pop=1, dark=null;
+let R=[1,0,0,0,1,0,0,0,1], w=[.002,.006,0], wv=[0,0,0];
+let drag=null, hover=-1, lastTap=0, touched=false, atoms=null, bonds=null;
+let intro = null, introDone = false;
+const IDLE_DELAY = 5000; let lastInteract = -Infinity;
+const cache = {}, WP = [];
+const m4 = new T.Matrix4(), qt = new T.Quaternion(), sc = new T.Vector3(), up = new T.Vector3(0,1,0);
+const va = new T.Vector3(), vb = new T.Vector3(), vm = new T.Vector3(), vd = new T.Vector3(), vo = new T.Vector3(), vc = new T.Vector3(), tmp = new T.Vector3();
+const col = new T.Color();
+
+function setColors(){
+  const P = dark ? PAL.dark : PAL.light;
+  const cc = (i, dim) => S.colors ? col.setHSL(S.colors[i][0], S.colors[i][1], S.colors[i][2]*(dim?.86:1)).convertSRGBToLinear() : col.setHex(P[S.el[i]][dim?1:0]).convertSRGBToLinear();
+  for (let i=0;i<S.N;i++) atoms.setColorAt(i, cc(i,false));
+  let k=0;
+  S.B.forEach(([a,b,o],bi) => { for (const e of [a,b]) for (let n=0;n<(o===2?2:1);n++) bonds.setColorAt(k++, bi===S.ss ? col.setHex(S.ssColor).convertSRGBToLinear() : cc(e,true)); });
+  atoms.instanceColor.needsUpdate = true; bonds.instanceColor.needsUpdate = true;
+  shadowMat.opacity = P.floor;
+}
+
+function frameCamera(){
+  const rv = Math.max(S.viewR || S.radius, 2.7);
+  const d = rv*H/(2*Math.tan(FOV/2)*.32*Math.min(W,H));
+  camera.aspect = W/H; camera.position.set(0, d*Math.sin(TILT), d*Math.cos(TILT)); camera.lookAt(0,0,0); camera.updateProjectionMatrix();
+  floorY = -(S.radius*.95 + .45);
+}
+
+function load(i){
+  idx = (i+MOLS.length) % MOLS.length;
+  if (!cache[idx]){ if (MOLS[idx].kind==='protein') cache[idx]=buildProtein(MOLS[idx]); else { cache[idx]=prep(MOLS[idx]); relax(cache[idx]); } }
+  S = cache[idx];
+  p = Float64Array.from(S.rest); v = new Float64Array(S.N*3); f = new Float64Array(S.N*3);
+  t0 = performance.now(); drag = null; hover = -1; labEl.style.opacity = 0;
+  if (atoms){ group.remove(atoms, bonds); scene.remove(shadows); atoms.dispose(); bonds.dispose(); shadows.dispose(); }
+  const nb = S.B.reduce((n,b) => n + (b[2]===2 ? 4 : 2), 0);
+  atoms = new T.InstancedMesh(sphereGeo, atomMat, S.N); bonds = new T.InstancedMesh(cylGeo, bondMat, nb);
+  shadows = new T.InstancedMesh(blobGeo, shadowMat, S.N);
+  atoms.frustumCulled = bonds.frustumCulled = shadows.frustumCulled = false;
+  group.add(atoms, bonds); scene.add(shadows);
+  for (let i=0;i<S.N;i++) WP[i] = WP[i] || new T.Vector3();
+  dark = isDark(); setColors(); frameCamera();
+  molBtn.innerHTML = '<span>'+S.m.name+'</span><span class="fm">'+(S.fm || formula(S.el))+'</span><span class="fm" aria-hidden="true">→</span>';
+  molBtn.setAttribute('aria-label', 'Next molecule. Showing '+S.m.name);
+  noteEl.textContent = S.m.note;
+}
+
+function ortho(){
+  let a=[R[0],R[1],R[2]], b=[R[3],R[4],R[5]];
+  let n=Math.hypot(...a); a=a.map(x=>x/n);
+  const d=a[0]*b[0]+a[1]*b[1]+a[2]*b[2]; b=b.map((x,k)=>x-d*a[k]); n=Math.hypot(...b); b=b.map(x=>x/n);
+  const c=[a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+  R=[...a,...b,...c];
+}
+function rotBy(wx,wy,wz){
+  const th=Math.hypot(wx,wy,wz); if (th<1e-9) return;
+  const x=wx/th, y=wy/th, z=wz/th, c=Math.cos(th), s=Math.sin(th), t=1-c;
+  const M=[t*x*x+c, t*x*y-s*z, t*x*z+s*y, t*x*y+s*z, t*y*y+c, t*y*z-s*x, t*x*z-s*y, t*y*z+s*x, t*z*z+c];
+  const N=new Array(9);
+  for (let r=0;r<3;r++) for (let k=0;k<3;k++) N[r*3+k]=M[r*3]*R[k]+M[r*3+1]*R[3+k]+M[r*3+2]*R[6+k];
+  R=N; ortho();
+}
+
+function toWorld(i, out){
+  const x=p[i*3], y=p[i*3+1], z=p[i*3+2];
+  return out.set(R[0]*x+R[1]*y+R[2]*z, -(R[3]*x+R[4]*y+R[5]*z), R[6]*x+R[7]*y+R[8]*z);
+}
+
+function excite(amount, only){
+  for (let i=0;i<S.N;i++){ if (only!=null && i!==only) continue;
+    for (let k=0;k<3;k++) v[i*3+k] += (Math.random()+Math.random()+Math.random()-1.5)*amount/S.mass[i]; }
+}
+
+function screen(i){
+  tmp.copy(WP[i]).multiplyScalar(pop);
+  const dist = camera.position.distanceTo(tmp);
+  tmp.project(camera);
+  return {x:(tmp.x+1)/2*W, y:(1-tmp.y)/2*H, z:tmp.z, r:RAD[S.el[i]]*pop*H/(2*dist*Math.tan(FOV/2)), dist};
+}
+function pick(px,py){
+  let best=-1, bd=Infinity;
+  for (let i=0;i<S.N;i++){ const s=screen(i), dx=px-s.x, dy=py-s.y, r=s.r+8;
+    if (dx*dx+dy*dy<r*r && s.dist<bd){ bd=s.dist; best=i; } }
+  return best;
+}
+
+function step(n,dt){
+  let tl=null;
+  if (drag && drag.t==='atom'){
+    tmp.set(drag.x/W*2-1, 1-drag.y/H*2, drag.nz).unproject(camera).divideScalar(pop);
+    const wx=tmp.x, wy=-tmp.y, wz=tmp.z;
+    tl=[R[0]*wx+R[3]*wy+R[6]*wz, R[1]*wx+R[4]*wy+R[7]*wz, R[2]*wx+R[5]*wy+R[8]*wz];
+  }
+  for (let s=0;s<n;s++){
+    forces(S,p,f);
+    const c = center(S,p);
+    for (let i=0;i<S.N;i++){ const m=S.mass[i]; for (let k=0;k<3;k++) f[i*3+k] -= 3*c[k]*m; }
+    if (tl){ const i=drag.i; for (let k=0;k<3;k++) f[i*3+k] += 45*(tl[k]-p[i*3+k]); }
+    for (let i=0;i<S.N;i++){ const m=S.mass[i]; for (let k=0;k<3;k++){ const q=i*3+k; v[q]=(v[q]+f[q]/m*dt)*(S.damp||.986); if (S.noise) v[q]+=(Math.random()-.5)*S.noise[i]; p[q]+=v[q]*dt; } }
+  }
+}
+
+function setCyl(k, from, to, r){
+  vd.subVectors(to, from); const len = vd.length() || 1e-6;
+  vm.addVectors(from, to).multiplyScalar(.5);
+  qt.setFromUnitVectors(up, vd.multiplyScalar(1/len));
+  bonds.setMatrixAt(k, m4.compose(vm, qt, sc.set(r, len, r)));
+}
+
+const clamp01 = x => Math.max(0, Math.min(1, x));
+const easeOut = x => 1 - Math.pow(1-x, 3);
+const easeInOut = x => x < .5 ? 4*x*x*x : 1 - Math.pow(-2*x+2, 3)/2;
+const rollEase = x => { const s = .9; return 1 + (s+1)*Math.pow(x-1,3) + s*Math.pow(x-1,2); };
+function beginIntro(){
+  if (reduce) return;
+  t0 = -1e9; w = [0,0,0];
+  const halfH = camera.position.length()*Math.tan(FOV/2), halfW = halfH*W/H;
+  const sx = Math.min(S.radius*2.4, halfW*.82), sz = S.radius*1.4;
+  const fin = [], foot = [], from = [], delay = [];
+  for (let i=0;i<S.N;i++){
+    const r = RAD[S.el[i]], f0 = toWorld(i, new T.Vector3());
+    fin.push(f0); foot.push(new T.Vector3(f0.x, floorY + r, f0.z));
+
+    const ang = (Math.hypot(f0.x, f0.z) > .3 ? Math.atan2(f0.z, f0.x) : Math.random()*Math.PI*2) + (Math.random()-.5)*1.3, rr = .6 + Math.random()*.4;
+    from.push(new T.Vector3(Math.cos(ang)*sx*rr, floorY + r, Math.sin(ang)*sz*rr));
+    delay.push(Math.random()*260);
+  }
+  document.body.classList.add('intro');
+  intro = {t0: performance.now() + 700, fin, foot, from, delay, g: 0, end: 3950};
+}
+function introPos(i, now, out){
+  const u = now - intro.t0, h = easeInOut(clamp01((u - 2350)/1450));
+  if (h > 0) return out.lerpVectors(intro.foot[i], intro.fin[i], h);
+  return out.lerpVectors(intro.from[i], intro.foot[i], rollEase(clamp01((u - intro.delay[i])/1300)));
+}
+function endIntro(){
+  intro = null; bonds.visible = true; document.body.classList.remove('intro');
+  p.set(S.rest); v.fill(0); excite(.35);
+}
+function render(now){
+  const d = isDark(); if (d!==dark){ dark=d; setColors(); }
+  const a = Math.max(0, Math.min(1,(now-t0)/650));
+  pop = reduce ? 1 : Math.max(.001, 1+2.70158*Math.pow(a-1,3)+1.70158*Math.pow(a-1,2));
+  qt.identity();
+  if (intro){ const u = now - intro.t0; if (u >= intro.end) endIntro(); else intro.g = easeOut(clamp01((u - 1850)/450)); }
+  if (intro) pop = 1;
+  group.scale.setScalar(pop);
+  for (let i=0;i<S.N;i++){
+    if (intro) introPos(i, now, WP[i]); else toWorld(i, WP[i]); const r=RAD[S.el[i]]; atoms.setMatrixAt(i, m4.compose(WP[i], qt, sc.set(r,r,r)));
+    const hgt = Math.max(0, WP[i].y*pop - floorY), s2 = r*pop*(3.2 + hgt*.35);
+    shadows.setMatrixAt(i, m4.compose(va.set(WP[i].x*pop, floorY, WP[i].z*pop), qt, sc.set(s2, 1, s2*.8)));
+  }
+  shadows.instanceMatrix.needsUpdate = true;
+  vc.copy(camera.position).normalize();
+  let k=0; const gb = intro ? intro.g : 1; bonds.visible = gb > .001;
+  S.B.forEach(([i,j,o], bi) => {
+    vm.addVectors(WP[i], WP[j]).multiplyScalar(.5); const mid = vb.copy(vm);
+    if (o===2){
+      vo.subVectors(WP[j], WP[i]).cross(vc).normalize().multiplyScalar(.085);
+      for (const e of [i,j]) for (const g of [1,-1]){
+        va.copy(WP[e]).addScaledVector(vo,g); vm.copy(mid).addScaledVector(vo,g).sub(va).multiplyScalar(gb).add(va);
+        setCyl(k++, va.clone(), vm.clone(), .055);
+      }
+    } else {
+      const br = S.bondR||.1;
+      setCyl(k++, WP[i], mid.clone().sub(WP[i]).multiplyScalar(gb).add(WP[i]), br);
+      setCyl(k++, WP[j], mid.clone().sub(WP[j]).multiplyScalar(gb).add(WP[j]), br);
+    }
+  });
+  atoms.instanceMatrix.needsUpdate = true; bonds.instanceMatrix.needsUpdate = true;
+  renderer.render(scene, camera);
+  const li = drag && drag.t==='atom' ? drag.i : hover;
+  if (li>=0){ const s=screen(li); labEl.textContent=S.labels ? S.labels[li] : NAMES[S.el[li]]; labEl.style.left=(s.x+s.r+8)+'px'; labEl.style.top=(s.y-s.r*.6-10)+'px'; labEl.style.opacity=1; }
+  else labEl.style.opacity=0;
+}
+
+function resize(){
+  W = cv.clientWidth || 1; H = cv.clientHeight || 1;
+  renderer.setPixelRatio(Math.min(2, devicePixelRatio||1)); renderer.setSize(W, H, false);
+  if (S) frameCamera();
+}
+
+let last = performance.now();
+function frame(now){
+  if (mode!=='3d'){ running = false; return; }
+  const dtms = Math.min(50, now-last); last = now; const fr = dtms/16.667;
+  if (intro){  }
+  else if (drag && drag.t==='rot'){ wv=wv.map(x=>x*Math.pow(.8,fr)); }
+  else {
+    const k = Math.pow(drag ? .85 : .965, fr), idle = (reduce || drag || now - lastInteract < IDLE_DELAY) ? [0,0,0] : [.0006,.0032,0];
+    w = w.map((x,i) => x*k + idle[i]*(1-k));
+    rotBy(w[0]*fr, w[1]*fr, w[2]*fr);
+  }
+  if (!intro) step(Math.max(1, Math.min(8, Math.round(3*fr))), .02);
+  if (S.status && (now - (S.noteT||0)) > 200){ S.noteT = now;
+    noteEl.textContent = S.status(drag && drag.t==='atom' ? drag.i : -1); }
+  render(now);
+  requestAnimationFrame(frame);
+}
+
+function local(e){ const b=cv.getBoundingClientRect(); return [e.clientX-b.left, e.clientY-b.top]; }
+cv.addEventListener('pointerdown', e => {
+  if (intro){ endIntro(); return; }
+  lastInteract = performance.now();
+  const [x,y]=local(e), i=pick(x,y);
+  cv.setPointerCapture(e.pointerId); cv.classList.add('grabbing');
+  drag = i>=0 ? {t:'atom', i, nz:screen(i).z, x, y, x0:x, y0:y} : {t:'rot', lx:x, ly:y, x0:x, y0:y};
+  wv=[0,0,0];
+  if (!touched){ touched=true; setTimeout(() => hint.classList.add('gone'), 6000); }
+});
+cv.addEventListener('pointermove', e => {
+  const [x,y]=local(e);
+  if (!drag){ hover=pick(x,y); cv.classList.toggle('over', hover>=0); return; }
+  if (drag.t==='atom'){ drag.x=x; drag.y=y; return; }
+  const dx=x-drag.lx, dy=y-drag.ly; drag.lx=x; drag.ly=y;
+  const k=.0085, r=[-dy*k, dx*k, 0];
+  rotBy(...r); wv = wv.map((q,i) => q*.5 + r[i]*.5);
+});
+function end(e){
+  if (!drag) return;
+  lastInteract = performance.now();
+  const [x,y]=local(e), moved=Math.hypot(x-drag.x0, y-drag.y0)>6, now=performance.now();
+  if (drag.t==='rot') w = wv.slice();
+  if (!moved){
+    if (now-lastTap<320){ excite(2.2); lastTap=0; }
+    else { lastTap=now; if (drag.t==='atom') excite(3, drag.i); }
+  }
+  drag=null; cv.classList.remove('grabbing');
+}
+cv.addEventListener('pointerup', end);
+cv.addEventListener('pointercancel', end);
+cv.addEventListener('pointerleave', () => { if (!drag){ hover=-1; cv.classList.remove('over'); } });
+cv.addEventListener('keydown', e => {
+  if (intro) endIntro();
+  lastInteract = performance.now();
+  const m = {ArrowLeft:[0,-.03,0], ArrowRight:[0,.03,0], ArrowUp:[.03,0,0], ArrowDown:[-.03,0,0]}[e.key];
+  if (m){ w=w.map((x,i)=>x+m[i]); e.preventDefault(); }
+  else if (e.key===' '){ excite(2.2); e.preventDefault(); }
+  else if (e.key==='n'||e.key==='N'||e.key==='Enter') load(idx+1);
+});
+const ro = new ResizeObserver(resize); ro.observe(cv);
+resize(); load(0);
+let running = false;
+return {
+  start(){ cv.style.display='block'; hint.textContent='drag to spin · pull an atom · double-tap to heat'; load(idx);
+    if (!introDone){ introDone = true; beginIntro(); }
+    onNext = () => { intro = null; lastInteract = performance.now(); load(idx+1); excite(.8); };
+    last = performance.now(); if (!running){ running = true; requestAnimationFrame(frame); } },
+  stop(){ cv.style.display='none'; labEl.style.opacity=0; drag=null; }
+};
+}
+
+let mode = null, onNext = () => {};
+molBtn.addEventListener('click', () => onNext());
+const toys = {'3d': init3D() || null, '2d': null};
+function setMode(m){
+  if (m==='3d' && !toys['3d']) m = '2d';
+  if (m==='2d' && !toys['2d']) toys['2d'] = initDial();
+  if (mode && toys[mode]) toys[mode].stop();
+  mode = m; toys[m].start();
+}
+setMode('3d');
+}
+</script>
+</body>
+</html>
