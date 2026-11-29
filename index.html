@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Brandon Boyd</title>
+<title>Caffeine</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500&display=swap" rel="stylesheet">
@@ -38,9 +38,21 @@ a:focus-visible,button:focus-visible,#c:focus-visible,#c2:focus-visible{outline:
 #mol{white-space:nowrap}
 .hint{font-size:13px;transition:opacity 1s}
 .hint.gone{opacity:0}
+nav button{font:inherit;color:var(--ink);background:none;border:0;padding:0;cursor:pointer;border-bottom:1px solid transparent;transition:border-color .2s;pointer-events:auto}
+nav button:hover{border-color:currentColor}
+#about{width:min(92vw,460px);max-height:min(86vh,640px);margin:auto;padding:28px;border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--ink);overflow:auto}
+#about::backdrop{background:rgba(0,0,0,.35);backdrop-filter:blur(2px)}
+#about[open]{animation:pop .18s ease-out}
+@keyframes pop{from{opacity:0;transform:translateY(6px)}}
+#about h2{font-size:15px;font-weight:500;margin:0 40px 12px 0}
+#about h3{font-size:13px;font-weight:500;color:var(--mute);margin:22px 0 6px;text-transform:uppercase;letter-spacing:.04em}
+#about p+p{margin-top:8px}
+#about .x{position:absolute;top:14px;right:14px;font:inherit;font-size:20px;line-height:1;color:var(--mute);background:none;border:0;width:32px;height:32px;border-radius:8px;cursor:pointer}
+#about .x:hover{color:var(--ink)}
+#about .links{display:flex;gap:20px;flex-wrap:wrap;margin-top:10px}
 @media(max-width:600px){
   body{font-size:14px}
-  nav{flex-direction:column;gap:2px;align-items:flex-end}
+  nav{gap:16px}
   .br{left:0;text-align:center}
 }
 </style>
@@ -51,14 +63,27 @@ a:focus-visible,button:focus-visible,#c:focus-visible,#c2:focus-visible{outline:
 <div id="lab"></div>
 
 <header class="corner tl">
-  <h1>Brandon Boyd</h1>
-  <p>Biochemistry &amp; accounting, UW Bothell</p>
+  <h1>Caffeine</h1>
 </header>
 
-<nav class="corner tr" aria-label="Links">
-  <a href="mailto:brwboyd@outlook.com">brwboyd@outlook.com</a>
-  <a href="https://www.linkedin.com/in/rising-waters/">LinkedIn</a>
+<nav class="corner tr" aria-label="Site">
+  <a href="/backtester/">Login</a>
+  <button type="button" id="aboutBtn" aria-haspopup="dialog">About</button>
 </nav>
+
+<dialog id="about" aria-labelledby="aboutTitle">
+  <button class="x" type="button" id="aboutClose" aria-label="Close">×</button>
+  <h2 id="aboutTitle">About Caffeine</h2>
+  <p>Caffeine is a strategy backtester that runs in your browser. Upload your own price data as a CSV, write a strategy, and see how it would have traded. Your files stay private to your account.</p>
+  <p>Coming soon: describe a strategy in plain English and Caffeine will ask a few clarifying questions, then turn it into a backtest for you.</p>
+  <h3>Made by</h3>
+  <p style="color:var(--ink)">Brandon Boyd</p>
+  <p>Biochemistry &amp; accounting, UW Bothell</p>
+  <div class="links">
+    <a href="mailto:brwboyd@outlook.com">brwboyd@outlook.com</a>
+    <a href="https://www.linkedin.com/in/rising-waters/">LinkedIn</a>
+  </div>
+</dialog>
 
 <div class="cap">
   <button id="mol" type="button"></button>
@@ -692,6 +717,15 @@ function setMode(m){
   mode = m; toys[m].start();
 }
 setMode('3d');
+}
+</script>
+<script>
+{
+const dlg = document.getElementById('about');
+document.getElementById('aboutBtn').addEventListener('click', () => dlg.showModal());
+document.getElementById('aboutClose').addEventListener('click', () => dlg.close());
+dlg.addEventListener('click', e => { const r = dlg.getBoundingClientRect();
+  if (e.target === dlg && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) dlg.close(); });
 }
 </script>
 </body>
