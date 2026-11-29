@@ -40,16 +40,28 @@ a:focus-visible,button:focus-visible,#c:focus-visible,#c2:focus-visible{outline:
 .hint.gone{opacity:0}
 nav button{font:inherit;color:var(--ink);background:none;border:0;padding:0;cursor:pointer;border-bottom:1px solid transparent;transition:border-color .2s;pointer-events:auto}
 nav button:hover{border-color:currentColor}
-#about{width:min(92vw,460px);max-height:min(86vh,640px);margin:auto;padding:28px;border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--ink);overflow:auto}
-#about::backdrop{background:rgba(0,0,0,.35);backdrop-filter:blur(2px)}
-#about[open]{animation:pop .18s ease-out}
+.dlg{width:min(92vw,460px);max-height:min(86vh,640px);margin:auto;padding:28px;border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--ink);overflow:auto}
+.dlg::backdrop{background:rgba(0,0,0,.35);backdrop-filter:blur(2px)}
+.dlg[open]{animation:pop .18s ease-out}
 @keyframes pop{from{opacity:0;transform:translateY(6px)}}
-#about h2{font-size:15px;font-weight:500;margin:0 40px 12px 0}
-#about h3{font-size:13px;font-weight:500;color:var(--mute);margin:22px 0 6px;text-transform:uppercase;letter-spacing:.04em}
-#about p+p{margin-top:8px}
-#about .x{position:absolute;top:14px;right:14px;font:inherit;font-size:20px;line-height:1;color:var(--mute);background:none;border:0;width:32px;height:32px;border-radius:8px;cursor:pointer}
-#about .x:hover{color:var(--ink)}
-#about .links{display:flex;gap:20px;flex-wrap:wrap;margin-top:10px}
+.dlg h2{font-size:15px;font-weight:500;margin:0 40px 12px 0}
+.dlg h3{font-size:13px;font-weight:500;color:var(--mute);margin:22px 0 6px;text-transform:uppercase;letter-spacing:.04em}
+.dlg p+p{margin-top:8px}
+.dlg .x{position:absolute;top:14px;right:14px;font:inherit;font-size:20px;line-height:1;color:var(--mute);background:none;border:0;width:32px;height:32px;border-radius:8px;cursor:pointer}
+.dlg .x:hover{color:var(--ink)}
+.dlg .links{display:flex;gap:20px;flex-wrap:wrap;margin-top:10px}
+.dlg form{display:flex;flex-direction:column;gap:12px;margin-top:16px}
+.dlg label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute)}
+.dlg input{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px;outline:none;transition:border-color .2s}
+.dlg input:focus{border-color:var(--mute)}
+.dlg .go{font:inherit;font-weight:500;color:var(--bg);background:var(--ink);border:0;border-radius:999px;padding:11px 20px;cursor:pointer;margin-top:4px}
+.dlg .go:disabled{opacity:.5;cursor:default}
+.dlg .msg{font-size:13px;min-height:0;margin:0}.dlg .msg:empty{display:none}
+.dlg .msg.err{color:light-dark(#c4383c,#f0555a)}.dlg .msg.ok{color:var(--ink)}
+.dlg .alt{display:flex;gap:20px;flex-wrap:wrap;font-size:13px}
+.dlg .alt button{font:inherit;color:var(--mute);background:none;border:0;padding:0;cursor:pointer;border-bottom:1px solid transparent}
+.dlg .alt button:hover{color:var(--ink);border-color:currentColor}
+.dlg .legal{font-size:12px}.dlg .legal a{color:var(--mute);border-color:currentColor}
 @media(max-width:600px){
   body{font-size:14px}
   nav{gap:16px}
@@ -67,11 +79,25 @@ nav button:hover{border-color:currentColor}
 </header>
 
 <nav class="corner tr" aria-label="Site">
-  <a href="/backtester/">Login</a>
+  <a href="/backtester/" id="loginBtn" aria-haspopup="dialog">Login</a>
   <button type="button" id="aboutBtn" aria-haspopup="dialog">About</button>
 </nav>
 
-<dialog id="about" aria-labelledby="aboutTitle">
+<dialog id="login" class="dlg" aria-labelledby="loginTitle">
+  <button class="x" type="button" data-close aria-label="Close">×</button>
+  <h2 id="loginTitle">Sign in</h2>
+  <p id="loginLead"></p>
+  <form id="loginForm" novalidate>
+    <label id="emailRow">Email<input type="email" id="loginEmail" autocomplete="email" required></label>
+    <label id="pwRow">Password<input type="password" id="loginPw" autocomplete="current-password" minlength="8" required></label>
+    <p class="legal" id="loginLegal">By creating an account you agree to the <a href="/backtester/terms.html" target="_blank" rel="noopener">Terms of Service</a> and <a href="/backtester/privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.</p>
+    <p class="msg" id="loginMsg" role="alert"></p>
+    <button class="go" type="submit" id="loginGo">Sign in</button>
+    <div class="alt" id="loginAlt"></div>
+  </form>
+</dialog>
+
+<dialog id="about" class="dlg" aria-labelledby="aboutTitle">
   <button class="x" type="button" id="aboutClose" aria-label="Close">×</button>
   <h2 id="aboutTitle">About Caffeine</h2>
   <p>Caffeine is a strategy backtester that runs in your browser. Upload your own price data as a CSV, write a strategy, and see how it would have traded. Your files stay private to your account.</p>
@@ -719,13 +745,72 @@ function setMode(m){
 setMode('3d');
 }
 </script>
+<script src="/backtester/config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
 <script>
 {
-const dlg = document.getElementById('about');
-document.getElementById('aboutBtn').addEventListener('click', () => dlg.showModal());
-document.getElementById('aboutClose').addEventListener('click', () => dlg.close());
-dlg.addEventListener('click', e => { const r = dlg.getBoundingClientRect();
-  if (e.target === dlg && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) dlg.close(); });
+const $ = id => document.getElementById(id);
+const APP = '/backtester/';
+document.querySelectorAll('.dlg').forEach(d => {
+  d.addEventListener('click', e => { const r = d.getBoundingClientRect();
+    if (e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) d.close(); });
+  d.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => d.close()));
+});
+$('aboutBtn').addEventListener('click', () => $('about').showModal());
+$('aboutClose').addEventListener('click', () => $('about').close());
+
+// Sign in with the backtester's Supabase project. Same origin, so the session it saves
+// in localStorage is picked up by /backtester/ as soon as it loads.
+const cfg = window.BT_CONFIG || {};
+let sb = null;
+try { if (window.supabase && cfg.url && cfg.key) sb = window.supabase.createClient(cfg.url, cfg.key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } }); } catch (e) {}
+const back = location.origin + APP;
+const MODES = {
+  in: { title: 'Sign in', lead: 'Sign in to Caffeine to open your strategies, price files and results.', go: 'Sign in', alt: [['up', 'Create an account'], ['reset', 'Forgot password?']] },
+  up: { title: 'Create an account', lead: 'Use at least 8 characters for your password. We will email you a link to confirm the address.', go: 'Create account', alt: [['in', 'I already have an account']] },
+  reset: { title: 'Reset your password', lead: 'We will email you a link to choose a new password.', go: 'Send reset link', alt: [['in', 'Back to sign in']] }
+};
+let mode = 'in';
+function say(t, ok){ const m = $('loginMsg'); m.textContent = t || ''; m.className = 'msg ' + (ok ? 'ok' : 'err'); }
+function setMode(k){
+  mode = k; const m = MODES[k];
+  $('loginTitle').textContent = m.title; $('loginLead').textContent = m.lead; $('loginGo').textContent = m.go; $('loginGo').disabled = false;
+  $('pwRow').style.display = k === 'reset' ? 'none' : '';
+  $('loginPw').autocomplete = k === 'in' ? 'current-password' : 'new-password'; $('loginPw').value = '';
+  $('loginLegal').style.display = k === 'up' ? '' : 'none';
+  $('loginAlt').innerHTML = m.alt.map(([v, t]) => '<button type="button" data-mode="' + v + '">' + t + '</button>').join('');
+  say('');
+}
+$('loginAlt').addEventListener('click', e => { const b = e.target.closest('[data-mode]'); if (b){ setMode(b.dataset.mode); $('loginEmail').focus(); } });
+$('loginBtn').addEventListener('click', async e => {
+  if (!sb) return; // no Supabase here: fall back to the plain link
+  e.preventDefault();
+  try { const { data } = await sb.auth.getSession(); if (data && data.session) { location.href = APP; return; } } catch (err) {}
+  setMode('in'); $('login').showModal(); $('loginEmail').focus();
+});
+$('loginForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const email = $('loginEmail').value.trim(), pw = $('loginPw').value, go = $('loginGo');
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return say('Enter a valid email address.');
+  if (mode !== 'reset' && pw.length < 8) return say('Passwords are at least 8 characters.');
+  go.disabled = true; say('');
+  try {
+    if (mode === 'in'){
+      const { error } = await sb.auth.signInWithPassword({ email, password: pw }); if (error) throw error;
+      go.textContent = 'Opening Caffeine…'; location.href = APP; return;
+    }
+    if (mode === 'up'){
+      const { data, error } = await sb.auth.signUp({ email, password: pw, options: { emailRedirectTo: back } }); if (error) throw error;
+      if (data && data.session){ location.href = APP; return; }
+      say('Check your inbox for a confirmation link, then sign in here.', true);
+    }
+    if (mode === 'reset'){
+      const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: back }); if (error) throw error;
+      say('If that email has an account, a reset link is on its way.', true);
+    }
+  } catch (err) { const t = err.message || String(err); say(/fetch|network/i.test(t) ? "Couldn't reach the sign-in service. Check your connection and try again." : t); }
+  go.disabled = false;
+});
 }
 </script>
 </body>
