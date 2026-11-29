@@ -69,6 +69,11 @@ nav button:hover{border-color:currentColor}
 .dlg .go.nope{animation:nope .55s cubic-bezier(.36,.07,.19,.97);background:light-dark(#c4383c,#f0555a)}
 @keyframes nope{10%,90%{transform:translateX(-2px)}20%,80%{transform:translateX(5px)}30%,50%,70%{transform:translateX(-10px) rotate(-1deg)}40%,60%{transform:translateX(10px) rotate(1deg)}}
 .dlg .go.yes,.dlg .go.yes:disabled{background:#000;color:#fff;opacity:1}
+.dlg .ghost{font:inherit;color:var(--ink);background:none;border:1px solid var(--line);border-radius:999px;padding:10px 20px;width:100%;cursor:pointer;transition:border-color .2s}
+.dlg .ghost:hover{border-color:var(--mute)}
+.dlg .guest{display:flex;flex-direction:column;gap:6px;text-align:center}
+.dlg .guest[hidden]{display:none}
+.dlg .who{color:var(--ink)}
 .fill{position:fixed;background:#000;border-radius:999px;pointer-events:none;opacity:0;z-index:5}
 .fill.on{opacity:1;transition:left .6s cubic-bezier(.7,0,.2,1),top .6s cubic-bezier(.7,0,.2,1),width .6s cubic-bezier(.7,0,.2,1),height .6s cubic-bezier(.7,0,.2,1),border-radius .6s cubic-bezier(.7,0,.2,1)}
 @media(prefers-reduced-motion:reduce){.dlg .go.nope{animation:none}.dlg .note{animation:none}.fill.on{transition:opacity .2s}}
@@ -103,10 +108,14 @@ nav button:hover{border-color:currentColor}
   <h2 id="loginTitle">Sign in</h2>
   <p id="loginLead"></p>
   <form id="loginForm" novalidate>
-    <label id="emailRow">Email<input type="email" id="loginEmail" autocomplete="email" required></label>
-    <label id="pwRow">Password<input type="password" id="loginPw" autocomplete="current-password" minlength="8" required></label>
+    <label id="emailRow">Email<input type="email" id="loginEmail" name="email" autocomplete="username" required></label>
+    <label id="pwRow">Password<input type="password" id="loginPw" name="password" autocomplete="current-password" minlength="8" required></label>
     <p class="legal" id="loginLegal">By creating an account you agree to the <a href="/backtester/terms.html" target="_blank" rel="noopener">Terms of Service</a> and <a href="/backtester/privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.</p>
     <button class="go" type="submit" id="loginGo">Sign in</button>
+    <div class="guest" id="guestRow">
+      <button class="ghost" type="button" id="guestGo">Continue without an account</button>
+      <p class="legal">Your backtests, price files and results won't be saved.</p>
+    </div>
     <div class="alt" id="loginAlt"></div>
   </form>
  </div>
@@ -785,8 +794,17 @@ const back = location.origin + APP;
 const MODES = {
   in: { title: 'Sign in', lead: 'Sign in to Caffeine to open your strategies, price files and results.', go: 'Sign in', alt: [['up', 'Create an account'], ['reset', 'Forgot password?']] },
   up: { title: 'Create an account', lead: 'Use at least 8 characters for your password. We will email you a link to confirm the address.', go: 'Create account', alt: [['in', 'I already have an account']] },
-  reset: { title: 'Reset your password', lead: 'We will email you a link to choose a new password.', go: 'Send reset link', alt: [['in', 'Back to sign in']] }
+  reset: { title: 'Reset your password', lead: 'We will email you a link to choose a new password.', go: 'Send reset link', alt: [['in', 'Back to sign in']] },
+  me: { title: 'Welcome back', lead: '', go: 'Continue', alt: [['out', 'Sign out'], ['switch', 'Use another account']] }
 };
+let who = null; // email of the signed-in user, if any
+const EMAIL_KEY = 'caffeine.email';
+const lastEmail = () => { try { return localStorage.getItem(EMAIL_KEY) || ''; } catch (e) { return ''; } };
+function remember(email, pw){
+  try { localStorage.setItem(EMAIL_KEY, email); } catch (e) {}
+  // Offer the browser's password manager the login explicitly (Chrome, Edge); others pick it up from the form.
+  try { if (window.PasswordCredential && pw) navigator.credentials.store(new PasswordCredential({ id: email, password: pw })).catch(() => {}); } catch (e) {}
+}
 let mode = 'in';
 function say(t, ok){
   const m = $('loginMsg'); m.hidden = true; if (!t) return;
@@ -798,9 +816,9 @@ function fail(t){
   const go = $('loginGo'); go.classList.remove('nope'); void go.offsetWidth; go.classList.add('nope');
 }
 $('loginGo').addEventListener('animationend', e => e.currentTarget.classList.remove('nope'));
-function enter(){
+function enter(go = $('loginGo')){
   // The button turns black and grows to cover the whole screen, then we go to the app.
-  const go = $('loginGo'), f = $('loginFill'), r = go.getBoundingClientRect();
+  const f = $('loginFill'), r = go.getBoundingClientRect();
   go.classList.add('yes'); say('');
   Object.assign(f.style, {left:r.left+'px', top:r.top+'px', width:r.width+'px', height:r.height+'px'});
   void f.offsetWidth; f.classList.add('on');
@@ -811,21 +829,41 @@ function enter(){
 function setMode(k){
   mode = k; const m = MODES[k];
   $('loginTitle').textContent = m.title; $('loginLead').textContent = m.lead; $('loginGo').textContent = m.go; $('loginGo').disabled = false;
-  $('pwRow').style.display = k === 'reset' ? 'none' : '';
+  $('pwRow').style.display = k === 'reset' || k === 'me' ? 'none' : '';
+  $('emailRow').style.display = k === 'me' ? 'none' : '';
+  $('guestRow').hidden = k === 'me';
+  if (k === 'me'){ $('loginLead').innerHTML = 'Signed in as <span class="who"></span>.'; $('loginLead').firstElementChild.textContent = who; }
   $('loginPw').autocomplete = k === 'in' ? 'current-password' : 'new-password'; $('loginPw').value = '';
   $('loginLegal').style.display = k === 'up' ? '' : 'none';
   $('loginAlt').innerHTML = m.alt.map(([v, t]) => '<button type="button" data-mode="' + v + '">' + t + '</button>').join('');
   say('');
 }
-$('loginAlt').addEventListener('click', e => { const b = e.target.closest('[data-mode]'); if (b){ setMode(b.dataset.mode); $('loginEmail').focus(); } });
+$('loginAlt').addEventListener('click', async e => {
+  const b = e.target.closest('[data-mode]'); if (!b) return;
+  let k = b.dataset.mode;
+  if (k === 'out' || k === 'switch'){
+    try { if (sb) await sb.auth.signOut(); } catch (err) {}
+    who = null; if (k === 'out') { try { localStorage.removeItem(EMAIL_KEY); } catch (err) {} $('loginEmail').value = ''; }
+    else $('loginEmail').value = '';
+    k = 'in';
+  }
+  setMode(k); $('loginEmail').focus();
+});
+$('guestGo').addEventListener('click', e => enter(e.currentTarget));
+// Login always goes through the pop-up, even for someone who is already signed in.
 $('loginBtn').addEventListener('click', async e => {
-  if (!sb) return; // no Supabase here: fall back to the plain link
   e.preventDefault();
-  try { const { data } = await sb.auth.getSession(); if (data && data.session) { location.href = APP; return; } } catch (err) {}
-  setMode('in'); $('login').showModal(); $('loginEmail').focus();
+  who = null;
+  try { if (sb){ const { data } = await sb.auth.getSession(); if (data && data.session) who = data.session.user.email || 'your account'; } } catch (err) {}
+  setMode(who ? 'me' : 'in');
+  if (!who && !$('loginEmail').value) $('loginEmail').value = lastEmail();
+  $('login').showModal();
+  (who ? $('loginGo') : $('loginEmail').value ? $('loginPw') : $('loginEmail')).focus();
 });
 $('loginForm').addEventListener('submit', async e => {
   e.preventDefault();
+  if (mode === 'me') return enter();
+  if (!sb) return fail("Sign-in isn't available right now. You can still continue without an account.");
   const email = $('loginEmail').value.trim(), pw = $('loginPw').value, go = $('loginGo');
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail('Enter a valid email address.');
   if (mode !== 'reset' && pw.length < 8) return fail('Passwords are at least 8 characters.');
@@ -833,11 +871,11 @@ $('loginForm').addEventListener('submit', async e => {
   try {
     if (mode === 'in'){
       const { error } = await sb.auth.signInWithPassword({ email, password: pw }); if (error) throw error;
-      enter(); return;
+      remember(email, pw); enter(); return;
     }
     if (mode === 'up'){
       const { data, error } = await sb.auth.signUp({ email, password: pw, options: { emailRedirectTo: back } }); if (error) throw error;
-      if (data && data.session){ enter(); return; }
+      if (data && data.session){ remember(email, pw); enter(); return; }
       say('Check your inbox for a confirmation link, then sign in here.', true);
     }
     if (mode === 'reset'){
