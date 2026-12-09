@@ -139,6 +139,10 @@ nav button:hover{border-color:currentColor}
     <a href="mailto:brwboyd@outlook.com">brwboyd@outlook.com</a>
     <a href="https://www.linkedin.com/in/rising-waters/">LinkedIn</a>
   </div>
+  <div class="links" style="margin-top:22px;font-size:13px">
+    <a href="/backtester/privacy.html" style="color:var(--mute)">Privacy</a>
+    <a href="/backtester/privacy.html#cookies" data-cookie-settings hidden style="color:var(--mute)">Cookie settings</a>
+  </div>
 </dialog>
 
 <div class="cap">
@@ -827,6 +831,7 @@ setMode('3d');
   addEventListener('cancel', e => { const d = e.target; if (d instanceof HTMLDialogElement && !reduce.matches) { e.preventDefault(); d.close(); } }, true);
 })();
 </script>
+<script src="/backtester/consent.js"></script>
 <script src="/backtester/config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
 <script>
