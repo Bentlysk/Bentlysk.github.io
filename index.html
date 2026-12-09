@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Caffeine</title>
+<title>Caffeine, a trading strategy backtester</title>
+<meta name="description" content="Build a trading strategy as a flowchart and backtest it on your own price data, right in your browser.">
 <link rel="icon" href="favicon.ico" sizes="32x32">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -13,14 +14,16 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fbfbfa,#0f0f10);--ink:light-dark(#161616,#ededeb);--mute:light-dark(#8b8b86,#7d7d79);--line:light-dark(#e4e4e0,#2a2a2e)}
+:root{color-scheme:light dark;--bg:light-dark(#fbfbfa,#0f0f10);--ink:light-dark(#161616,#ededeb);--mute:light-dark(#8b8b86,#7d7d79);--line:light-dark(#e4e4e0,#2a2a2e);
+  --accent:light-dark(#3050f8,#7b93ff);--on-accent:light-dark(#fff,#0b1033);--bad:light-dark(#c4383c,#f0555a);--bad-line:light-dark(#f0c4c5,#5a2427);
+  --night:#07080b;--on-night:#fbfbfa;--scrim:rgb(7 8 11 / .35)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Geist,ui-sans-serif,system-ui,sans-serif;overflow:hidden;-webkit-font-smoothing:antialiased}
+html,body{height:100%;overflow:clip}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Geist,ui-sans-serif,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 #c,#c2{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;outline:none;display:block}
 #c.grabbing,#c2.grabbing{cursor:grabbing}#c.over{cursor:pointer}
-#curtain{position:fixed;inset:0;z-index:20;background:#000;pointer-events:none;animation:curtain 1.6s cubic-bezier(.45,0,.25,1) .35s forwards}
+#curtain{position:fixed;inset:0;z-index:20;background:var(--night);pointer-events:none;animation:curtain 1.6s cubic-bezier(.45,0,.25,1) .35s forwards}
 @keyframes curtain{to{opacity:0;visibility:hidden}}
 .cap{transition:opacity .9s ease}body.intro .cap,body.intro .hint{opacity:0}
 @media(prefers-reduced-motion:reduce){#curtain{animation-duration:.4s;animation-delay:0s}}
@@ -41,14 +44,14 @@ a:focus-visible,button:focus-visible,#c:focus-visible,#c2:focus-visible{outline:
 #mol sub{font-size:.72em;line-height:0;vertical-align:-.2em}
 #note{font-size:13px;margin-top:10px;min-height:1.5em;text-wrap:balance}
 #mol{white-space:nowrap}
-.hint{font-size:13px;transition:opacity 1s}
+.hint{font-size:13px;transition:opacity 1s;white-space:pre-line}
 .hint.gone{opacity:0}
 nav button{font:inherit;color:var(--ink);background:none;border:0;padding:0;cursor:pointer;border-bottom:1px solid transparent;transition:border-color .2s;pointer-events:auto}
 nav button:hover{border-color:currentColor}
 .dlg{width:min(92vw,460px);max-height:min(86vh,640px);margin:auto;padding:28px;border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--ink);overflow:auto}
-.dlg::backdrop{background:rgba(0,0,0,.35);backdrop-filter:blur(2px)}
+.dlg::backdrop{background:var(--scrim);backdrop-filter:blur(2px)}
 .dlg h2{font-size:15px;font-weight:500;margin:0 40px 12px 0}
-.dlg h3{font-size:13px;font-weight:500;color:var(--mute);margin:22px 0 6px;text-transform:uppercase;letter-spacing:.04em}
+.dlg h3{font-size:13px;font-weight:500;color:var(--mute);margin:24px 0 4px}
 .dlg p+p{margin-top:8px}
 .dlg .x{position:absolute;top:14px;right:14px;font:inherit;font-size:20px;line-height:1;color:var(--mute);background:none;border:0;width:32px;height:32px;border-radius:8px;cursor:pointer}
 .dlg .x:hover{color:var(--ink)}
@@ -56,35 +59,56 @@ nav button:hover{border-color:currentColor}
 .dlg form{display:flex;flex-direction:column;gap:12px;margin-top:16px}
 .dlg label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute)}
 .dlg input{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px;outline:none;transition:border-color .2s}
-.dlg input:focus{border-color:var(--mute)}
-.dlg .go{font:inherit;font-weight:500;color:var(--bg);background:var(--ink);border:0;border-radius:999px;padding:11px 20px;cursor:pointer;margin-top:4px}
-.dlg .go:disabled{opacity:.5;cursor:default}
+.dlg input:hover{border-color:var(--mute)}
+.dlg input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.dlg .go{font:inherit;font-weight:500;color:var(--on-accent);background:var(--accent);border:0;border-radius:999px;padding:12px 20px;cursor:pointer;margin-top:4px}
+.dlg .go:hover{filter:brightness(1.08)}
+.dlg .go:disabled{background:var(--line);color:var(--mute);cursor:not-allowed;filter:none}
 .dlg.stack{padding:0;border:0;background:none;overflow:visible;max-height:none}
 .dlg .card{position:relative;padding:28px;border:1px solid var(--line);border-radius:14px;background:var(--bg)}
 .dlg .note{margin-top:10px;padding:14px 18px;font-size:14px;display:flex;gap:10px;align-items:baseline;animation:drop .32s cubic-bezier(.2,1.4,.4,1)}
 .dlg .note[hidden]{display:none}
 .dlg .note::before{content:'';flex:none;width:8px;height:8px;border-radius:50%;background:currentColor;transform:translateY(-1px)}
-.dlg .note.err{color:light-dark(#c4383c,#f0555a);border-color:light-dark(#f0c4c5,#5a2427)}
+.dlg .note.err{color:var(--bad);border-color:var(--bad-line)}
 .dlg .note.ok{color:var(--ink)}
 @keyframes drop{from{opacity:0;transform:translateY(-14px) scale(.96)}}
 .dlg .go{transition:transform .15s,background-color .2s}
 .dlg .go:active{transform:scale(.97)}
-.dlg input.bad{border-color:light-dark(#c4383c,#f0555a);box-shadow:0 0 0 1px light-dark(#c4383c,#f0555a)}
+.dlg input.bad{border-color:var(--bad);box-shadow:0 0 0 1px var(--bad)}
 .dlg input.nope{animation:nope .55s cubic-bezier(.36,.07,.19,.97)}
 @keyframes nope{10%,90%{transform:translateX(-2px)}20%,80%{transform:translateX(5px)}30%,50%,70%{transform:translateX(-10px) rotate(-1deg)}40%,60%{transform:translateX(10px) rotate(1deg)}}
-.dlg .go.yes,.dlg .go.yes:disabled{background:#000;color:#fff;opacity:1}
+.dlg .go.yes,.dlg .go.yes:disabled{background:var(--night);color:var(--on-night);cursor:default}
 .dlg .ghost{font:inherit;color:var(--ink);background:none;border:1px solid var(--line);border-radius:999px;padding:10px 20px;width:100%;cursor:pointer;transition:border-color .2s}
 .dlg .ghost:hover{border-color:var(--mute)}
 .dlg .guest{display:flex;flex-direction:column;gap:6px;text-align:center}
 .dlg .guest[hidden]{display:none}
 .dlg .who{color:var(--ink)}
-.fill{position:fixed;background:#000;border-radius:999px;pointer-events:none;opacity:0;z-index:5}
-.fill.on{opacity:1;transition:left .6s cubic-bezier(.7,0,.2,1),top .6s cubic-bezier(.7,0,.2,1),width .6s cubic-bezier(.7,0,.2,1),height .6s cubic-bezier(.7,0,.2,1),border-radius .6s cubic-bezier(.7,0,.2,1)}
-@media(prefers-reduced-motion:reduce){.dlg input.nope{animation:none}.dlg .note{animation:none}.fill.on{transition:opacity .2s}}
+.fill{position:fixed;inset:0;background:var(--night);pointer-events:none;opacity:0;z-index:30}
+.fill.on{opacity:1}
+.fill.grow{transition:clip-path .6s cubic-bezier(.7,0,.2,1)}
+@media(prefers-reduced-motion:reduce){.dlg input.nope{animation:none}.dlg .note{animation:none}.fill.grow{transition:opacity .2s}}
 .dlg .alt{display:flex;gap:20px;flex-wrap:wrap;font-size:13px}
 .dlg .alt button{font:inherit;color:var(--mute);background:none;border:0;padding:0;cursor:pointer;border-bottom:1px solid transparent}
 .dlg .alt button:hover{color:var(--ink);border-color:currentColor}
 .dlg .legal{font-size:12px}.dlg .legal a{color:var(--mute);border-color:currentColor}
+/* The first screen says what Caffeine is: a headline, one sentence and one action, with the molecule beside it. */
+.hero{position:fixed;z-index:2;left:clamp(24px,7vw,120px);top:50%;transform:translateY(-50%);width:min(460px,36vw)}
+.hero h2{font-size:clamp(36px,4.2vw,56px);line-height:1.04;letter-spacing:-.025em;font-weight:500;margin:0 0 20px;text-wrap:balance;overflow-wrap:break-word}
+.hero p{font-size:18px;line-height:1.45;margin:0 0 32px;max-width:30ch}
+.try{display:inline-flex;align-items:center;min-height:48px;padding:0 24px;border:0;border-radius:999px;background:var(--accent);color:var(--on-accent);font:inherit;font-weight:500;cursor:pointer;transition:transform .15s,filter .2s}
+.try:hover{filter:brightness(1.08)}
+.try:active{transform:scale(.97)}
+.try:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.try:disabled{background:var(--line);color:var(--mute);cursor:not-allowed}
+@media(min-width:901px){#c,#c2{left:40%;width:60%}.cap{left:70%;top:calc(50% + min(26vw,40vh))}}
+@media(max-width:900px){
+  .hero{left:clamp(18px,3vw,32px);right:clamp(18px,3vw,32px);top:max(76px,10vh);transform:none;width:auto}
+  .hero h2{font-size:clamp(30px,8vw,44px);margin-bottom:14px}
+  .hero p{font-size:16px;margin-bottom:20px}
+  #c,#c2{top:38vh;height:62vh}
+  .cap{top:auto;bottom:20px}
+}
+@media(max-width:600px){.cap{bottom:84px}#c,#c2{top:34vh;height:58vh}}
 @media(max-width:600px){
   body{font-size:14px}
   nav{gap:16px}
@@ -145,12 +169,21 @@ nav button:hover{border-color:currentColor}
   </div>
 </dialog>
 
+<section class="hero" aria-labelledby="heroTitle">
+  <h2 id="heroTitle">Test a trading idea before you trade it</h2>
+  <p>Build a strategy as a flowchart and run it on your own price data.</p>
+  <button class="try" type="button" id="tryGo">Try it, no account needed</button>
+</section>
+
 <div class="cap">
   <button id="mol" type="button"></button>
   <p id="note"></p>
 </div>
 
-<p class="corner br hint" id="hint">drag to spin · pull an atom · double-tap to heat</p>
+<div class="fill" id="tryFill" aria-hidden="true"></div>
+<p class="corner br hint" id="hint">drag to spin
+pull an atom
+double-tap to heat</p>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
@@ -461,7 +494,7 @@ function initDial(){
   new ResizeObserver(resize2).observe(c2);
   resize2();
   return {
-    start(){ c2.style.display='block'; hint.textContent='twist the dial · flick it and watch it settle'; caption();
+    start(){ c2.style.display='block'; hint.textContent='twist the dial\nflick it and watch it settle'; caption();
       onNext = () => { di = (di+1) % DM.length; caption(); om += 5; };
       last2 = performance.now(); if (!running2){ running2 = true; requestAnimationFrame(loop); } },
     stop(){ c2.style.display='none'; grab = null; }
@@ -687,7 +720,7 @@ function render(now){
   atoms.instanceMatrix.needsUpdate = true; bonds.instanceMatrix.needsUpdate = true;
   renderer.render(scene, camera);
   const li = drag && drag.t==='atom' ? drag.i : hover;
-  if (li>=0){ const s=screen(li); labEl.textContent=S.labels ? S.labels[li] : NAMES[S.el[li]]; labEl.style.left=(s.x+s.r+8)+'px'; labEl.style.top=(s.y-s.r*.6-10)+'px'; labEl.style.opacity=1; }
+  if (li>=0){ const s=screen(li); labEl.textContent=S.labels ? S.labels[li] : NAMES[S.el[li]]; const cb=cv.getBoundingClientRect(); labEl.style.left=(cb.left+s.x+s.r+8)+'px'; labEl.style.top=(cb.top+s.y-s.r*.6-10)+'px'; labEl.style.opacity=1; }
   else labEl.style.opacity=0;
 }
 
@@ -759,7 +792,7 @@ const ro = new ResizeObserver(resize); ro.observe(cv);
 resize(); load(0);
 let running = false;
 return {
-  start(){ cv.style.display='block'; hint.textContent='drag to spin · pull an atom · double-tap to heat'; load(idx);
+  start(){ cv.style.display='block'; hint.textContent='drag to spin\npull an atom\ndouble-tap to heat'; load(idx);
     if (!introDone){ introDone = true; beginIntro(); }
     onNext = () => { intro = null; lastInteract = performance.now(); load(idx+1); excite(.8); };
     last = performance.now(); if (!running){ running = true; requestAnimationFrame(frame); } },
@@ -885,12 +918,13 @@ function fail(t, ids = []){
 });
 function enter(go = $('loginGo')){
   // The button turns black and grows to cover the whole screen, then we go to the app.
-  const f = $('loginFill'), r = go.getBoundingClientRect();
-  go.classList.add('yes'); say('');
-  Object.assign(f.style, {left:r.left+'px', top:r.top+'px', width:r.width+'px', height:r.height+'px'});
-  void f.offsetWidth; f.classList.add('on');
-  const d = Math.hypot(innerWidth, innerHeight);
-  Object.assign(f.style, {left:(r.left + r.width/2 - d)+'px', top:(r.top + r.height/2 - d)+'px', width:2*d+'px', height:2*d+'px', borderRadius:'50%'});
+  const f = go.closest('dialog') ? $('loginFill') : $('tryFill'), r = go.getBoundingClientRect();
+  if (go.classList.contains('go')) go.classList.add('yes'); say('');
+  // A dark shape the size of the button grows to cover the screen (clip-path, so nothing reflows).
+  f.classList.remove('grow');
+  f.style.clipPath = `inset(${r.top}px ${innerWidth - r.right}px ${innerHeight - r.bottom}px ${r.left}px round ${r.height / 2}px)`;
+  f.classList.add('on'); void f.offsetWidth; f.classList.add('grow');
+  f.style.clipPath = 'inset(0px 0px 0px 0px round 0px)';
   setTimeout(() => { location.href = APP; }, reduce ? 200 : 650);
 }
 function setMode(k){
@@ -918,6 +952,7 @@ $('loginAlt').addEventListener('click', async e => {
   setMode(k); $('loginEmail').focus();
 });
 $('guestGo').addEventListener('click', e => enter(e.currentTarget));
+$('tryGo').addEventListener('click', e => enter(e.currentTarget));
 // Login always goes through the pop-up, even for someone who is already signed in.
 async function openLogin(k = 'in'){
   who = null;
