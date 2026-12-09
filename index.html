@@ -919,15 +919,21 @@ $('loginAlt').addEventListener('click', async e => {
 });
 $('guestGo').addEventListener('click', e => enter(e.currentTarget));
 // Login always goes through the pop-up, even for someone who is already signed in.
-$('loginBtn').addEventListener('click', async e => {
-  e.preventDefault();
+async function openLogin(k = 'in'){
   who = null;
   try { if (sb){ const { data } = await sb.auth.getSession(); if (data && data.session) who = data.session.user.email || 'your account'; } } catch (err) {}
-  setMode(who ? 'me' : 'in');
-  if (!who && !$('loginEmail').value) $('loginEmail').value = lastEmail();
+  setMode(who ? 'me' : k);
+  if (!who && k === 'in' && !$('loginEmail').value) $('loginEmail').value = lastEmail();
   $('login').showModal();
   (who ? $('loginGo') : $('loginEmail').value ? $('loginPw') : $('loginEmail')).focus();
-});
+}
+$('loginBtn').addEventListener('click', e => { e.preventDefault(); openLogin('in'); });
+// Signing in and creating an account happen only here. The backtester sends guests to /#signup
+// (or /#login), which opens the pop-up in that mode once the page has faded in.
+{
+  const k = { '#signup': 'up', '#login': 'in' }[location.hash];
+  if (k){ history.replaceState(null, '', location.pathname + location.search); setTimeout(() => openLogin(k), reduce ? 0 : 900); }
+}
 $('loginForm').addEventListener('submit', async e => {
   e.preventDefault();
   if (mode === 'me') return enter();
